@@ -58,7 +58,11 @@ describe('decidePrice — spec scenarios', () => {
   });
   it('identity uncertain → MANUAL even if everything else agrees', () => {
     const d = decidePrice(base({ productIdentity: 'UNCERTAIN', vision: vision({}, {}, {}) }));
-    expect([d.classification, d.root_cause, d.confidence]).toEqual(['NEEDS_MANUAL_REVIEW', 'PRODUCT_MISMATCH', 'LOW']);
+    expect([d.classification, d.root_cause, d.confidence]).toEqual(['NEEDS_MANUAL_REVIEW', 'UNKNOWN', 'LOW']);
+  });
+  it('identity mismatch → MANUAL / PRODUCT_MISMATCH', () => {
+    const d = decidePrice(base({ vision: vision({}, { product_identity: 'MISMATCH' }, {}) }));
+    expect([d.classification, d.root_cause]).toEqual(['NEEDS_MANUAL_REVIEW', 'PRODUCT_MISMATCH']);
   });
   it('no history → at most MEDIUM', () => {
     const d = decidePrice(base({ history: null, vision: vision({}, {}, {}) }));

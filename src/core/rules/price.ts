@@ -57,7 +57,9 @@ export function decidePrice(inp: PriceDecisionInput): Decision {
   // R1 product identity
   if (inp.productIdentity !== 'MATCH' || B?.product_identity === 'MISMATCH' || inp.vision?.same_product_across_shots === 'NO') {
     sup.push(`product identity: ${inp.productIdentity}; vision B: ${B?.product_identity ?? 'n/a'}; across shots: ${inp.vision?.same_product_across_shots ?? 'n/a'}`);
-    return out('NEEDS_MANUAL_REVIEW', 'PRODUCT_MISMATCH', 'R1_identity', 'Product identity could not be confirmed across docs_json and screenshots.', 'Check product URL / productNo mapping manually.');
+    const mismatch = inp.productIdentity === 'MISMATCH' || B?.product_identity === 'MISMATCH' || inp.vision?.same_product_across_shots === 'NO';
+    if (mismatch) return out('NEEDS_MANUAL_REVIEW', 'PRODUCT_MISMATCH', 'R1_identity_mismatch', 'Screenshots and/or docs_json show different products.', 'Check product URL / productNo mapping manually.');
+    return out('NEEDS_MANUAL_REVIEW', 'UNKNOWN', 'R1_identity_unconfirmed', 'Product identity could not be confirmed across docs_json and screenshots.', 'Confirm the product on the screenshot manually.');
   }
   if (!B) {
     return out('NEEDS_MANUAL_REVIEW', 'UNKNOWN', 'R0_no_screenshot', 'First-anomaly screenshot unavailable or unreadable.', 'Locate the crawl screenshot manually.');

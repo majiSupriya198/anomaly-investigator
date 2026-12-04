@@ -74,7 +74,7 @@ for (const { rel, ctx } of contexts) {
     report.evidence_value = String(ctx.evidence.attribute_value ?? '').slice(0, 300);
     report.upstream_reasoning = ctx.evidence.reasoning;
     await saveJson(`${rel}/report.json`, report);
-    summary.push({ rel, attribute: attr, productNo: docs?.productNo, classification: 'OUT_OF_SCOPE' });
+    summary.push({ rel, attribute: attr, productNo: docs?.productNo, classification: 'OUT_OF_SCOPE', engineer: ctx.anomaly.review_status });
     continue;
   }
 
