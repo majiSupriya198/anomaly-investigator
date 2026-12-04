@@ -58,7 +58,10 @@ export interface HistoryStats {
   first_failure_at_or_after: { ts: string; raw: unknown; screenshot_url: string | null } | null;
   latest: { ts: string; raw: unknown; screenshot_url: string | null } | null;
   stable_baseline_value: number | null; // modal value over last 7 successful real crawls before anchor
-  baseline_reliability: 'RELIABLE' | 'INTERMITTENT' | 'UNRELIABLE' | 'NO_DATA';
+  baseline_reliability: 'RELIABLE' | 'INTERMITTENT' | 'UNRELIABLE' | 'NO_DATA'; // presence of a value only
+  baseline_stability: 'STABLE' | 'SHIFTED' | 'NO_DATA';  // did the value itself stay the same before the first failure?
+  long_run_value: number | null;                          // modal value over all successes before the first failure
+  last_value_change_before_failure: { ts: string; from: number; to: number } | null;
   missing_days: number;       // calendar days in window with no real crawl
   notes: string[];
 }
@@ -106,6 +109,20 @@ export function analyzeHistory(points: HistoryPoint[], anchorIso: string, mode: 
   recent.forEach((v) => counts.set(v, (counts.get(v) ?? 0) + 1));
   const modal = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 
+  // Value stability: a short recent baseline can itself be wrong (e.g. loyalty points extracted for two weeks).
+  const longCounts = new Map<number, number>();
+  before.forEach((p) => longCounts.set(p.price.amount!, (longCounts.get(p.price.amount!) ?? 0) + 1));
+  const longRun = [...longCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  let lastChange: HistoryStats['last_value_change_before_failure'] = null;
+  for (let i = before.length - 1; i > 0; i--) {
+    if (pricesEqual(before[i].price, before[i - 1].price) === false) { lastChange = { ts: before[i].ts, from: before[i - 1].price.amount!, to: before[i].price.amount! }; break; }
+  }
+  const stability: HistoryStats['baseline_stability'] = !before.length ? 'NO_DATA' : modal !== null && longRun !== null && modal !== longRun ? 'SHIFTED' : 'STABLE';
+  if (stability === 'SHIFTED')
+    notes.push(`Baseline shifted: recent value ${modal} differs from the long-run value ${longRun}` +
+      (lastChange ? ` (changed ${lastChange.from} → ${lastChange.to} on ${lastChange.ts.slice(0, 10)}).` : '.') +
+      ' The recent baseline and screenshot A may not be a true previous success.');
+
   const pre = real.filter((p) => p.ts < cutoff);
   const preSuccess = pre.length ? pre.filter((p) => p.price.kind === 'value').length / pre.length : null;
   let reliability: HistoryStats['baseline_reliability'] = 'NO_DATA';
@@ -129,6 +146,9 @@ export function analyzeHistory(points: HistoryPoint[], anchorIso: string, mode: 
     latest: latest ? { ts: latest.ts, raw: latest.extract_price, screenshot_url: latest.screenshot_url } : null,
     stable_baseline_value: modal,
     baseline_reliability: reliability,
+    baseline_stability: stability,
+    long_run_value: longRun,
+    last_value_change_before_failure: lastChange,
     missing_days: missing,
     notes,
   };

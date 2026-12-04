@@ -42,3 +42,19 @@ describe('analyzeHistory', () => {
     expect(s.baseline_reliability).toBe('RELIABLE');
   });
 });
+
+describe('baseline stability', () => {
+  it('flags a short recent baseline that differs from the long-run value (loyalty points case)', async () => {
+    const { toPoints, analyzeHistory } = await import('../src/core/history.js');
+    const { normalizePrice } = await import('../src/core/normalize/price.js');
+    const mk = (d: string, v: string | null) => ({ id: d, ts: `${d}T06:00:00.000Z`, extract_price: v, parsed_price: null, out_of_stock: null, is_imputed: false, duplicate: false, url: null, screenshot_url: null, product_no: 'p', store_no: null, variant: null });
+    const days = (start: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10));
+    const rows = [...days('2026-09-01', 50).map((d) => mk(d, '247€')), ...days('2026-10-21', 7).map((d) => mk(d, null)), ...days('2026-10-28', 14).map((d) => mk(d, '1.125€')), mk('2026-11-21', '795€')];
+    const s = analyzeHistory(toPoints(rows as any), '2026-11-21T06:00:00.000Z', 'non-null', normalizePrice('795€', 'EUR'));
+    expect(s.stable_baseline_value).toBe(1125);
+    expect(s.long_run_value).toBe(247);
+    expect(s.baseline_stability).toBe('SHIFTED');
+    expect(s.last_value_change_before_failure?.ts.slice(0, 10)).toBe('2026-10-28');
+    expect(s.notes.join(' ')).toMatch(/Baseline shifted/);
+  });
+});

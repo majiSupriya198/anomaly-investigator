@@ -100,7 +100,8 @@ describe('feedback', () => {
     expect(JSON.parse(fb.historical_evidence_json).baseline).toBe(1125);
     const acc = await request(ctx.app).get('/api/dashboard/accuracy');
     expect(acc.body.reviewed).toBe(1);
-    expect(acc.body.agreement_pct).toBe(0);
+    expect(acc.body.agreement_pct).toBeNull();       // AI abstained (manual review) → not counted as agree/disagree
+    expect(acc.body.abstained_reviewed).toBe(1);
     expect(acc.body.root_causes_missed[0]).toEqual({ root_cause: 'INCORRECT_EXTRACTION', count: 1 });
   });
 

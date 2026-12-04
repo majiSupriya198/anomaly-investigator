@@ -183,7 +183,7 @@ function History({ h }: { h: any }) {
         <Field k="With value">{st.success_pct}%</Field>
         <Field k="NULL / empty / zero">{st.null_or_empty} / {st.zero}</Field>
         <Field k="Days without crawl">{st.missing_days}</Field>
-        <Field k="Baseline">{st.stable_baseline_value ?? '—'} <span className="text-xs text-slate-500">{st.baseline_reliability.toLowerCase()}</span></Field>
+        <Field k="Baseline (last 7)">{st.stable_baseline_value ?? '—'} <span className="text-xs text-slate-500">{st.baseline_reliability.toLowerCase()}</span>{st.baseline_stability === 'SHIFTED' && <div className="text-xs font-medium text-rose-700">shifted · long-run {st.long_run_value}</div>}</Field>
         <Field k="Last success">{day(st.last_success_before_anchor?.ts)} · {st.last_success_before_anchor?.value ?? '—'}</Field>
       </div>
       <ResponsiveContainer width="100%" height={220}>
@@ -261,15 +261,15 @@ function ValidationBox({ v }: { v: any }) {
 
 function FeedbackForm({ inv, engineer, onSaved }: { inv: any; engineer: string; onSaved: () => void }) {
   const [meta, setMeta] = useState<any>(null);
-  const [cls, setCls] = useState(inv.latest_feedback?.engineer_classification ?? inv.classification);
-  const [root, setRoot] = useState(inv.latest_feedback?.engineer_root_cause ?? inv.root_cause ?? '');
+  const [cls, setCls] = useState<string>(''); // start empty so a label is a deliberate choice, not a click-through of the AI answer
+  const [root, setRoot] = useState('');
   const [reason, setReason] = useState('');
   const [proposal, setProposal] = useState('');
   const [target, setTarget] = useState('DETERMINISTIC_RULE');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => { api('/api/meta').then(setMeta).catch(() => {}); }, []);
-  const disagrees = cls !== inv.classification;
+  const disagrees = !!cls && cls !== inv.classification;
 
   const submit = async () => {
     setError(null); setSaved(null);
@@ -283,7 +283,8 @@ function FeedbackForm({ inv, engineer, onSaved }: { inv: any; engineer: string; 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 p-4">
       <h3 className="text-sm">Engineer review</h3>
-      <p className="text-xs text-slate-500">Recorded locally as labelled feedback. It is never sent to Anomaly Hub and never changes rules on its own.</p>
+      <p className="text-xs text-slate-500">Judge the screenshots yourself before choosing. Recorded locally as labelled feedback; never sent to Anomaly Hub and never changes rules on its own.</p>
+      {inv.latest_feedback && <p className="text-xs text-slate-600">Latest label: {classLabel(inv.latest_feedback.engineer_classification)} by {inv.latest_feedback.engineer}. Saving adds a new label.</p>}
       <div className="grid grid-cols-3 gap-2">
         {(meta?.classifications ?? ['TRUE_ANOMALY', 'FALSE_ANOMALY', 'NEEDS_MANUAL_REVIEW']).map((c: string) => (
           <button key={c} type="button" onClick={() => setCls(c)} className={`btn justify-center border ${cls === c ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white'}`}>{classLabel(c)}</button>
@@ -308,7 +309,7 @@ function FeedbackForm({ inv, engineer, onSaved }: { inv: any; engineer: string; 
       </details>
       <ErrorBox error={error} />
       {saved && <p className="text-sm text-emerald-700">{saved}</p>}
-      <button className="btn-primary" disabled={!engineer.trim() || (disagrees && !reason.trim())} onClick={submit}>{disagrees ? 'Save override' : 'Confirm AI decision'}</button>
+      <button className="btn-primary" disabled={!engineer.trim() || !cls || (disagrees && !reason.trim())} onClick={submit}>{!cls ? 'Choose a classification' : disagrees ? 'Save override' : 'Save label (agrees with AI)'}</button>
       {!engineer.trim() && <p className="text-xs text-rose-700">Enter your name in the header first.</p>}
     </div>
   );

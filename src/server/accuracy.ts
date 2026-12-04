@@ -7,11 +7,16 @@ const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : nul
 function group(rows: FeedbackRow[], k: (r: FeedbackRow) => string) {
   const m = new Map<string, FeedbackRow[]>();
   rows.forEach((r) => m.set(k(r), [...(m.get(k(r)) ?? []), r]));
-  return [...m].map(([key, rs]) => ({ key, reviewed: rs.length, agreement_pct: pct(rs.filter((r) => r.ai_classification === r.engineer_classification).length, rs.length) }));
+  return [...m].map(([key, rs]) => {
+    const d = rs.filter((r) => r.ai_classification === 'TRUE_ANOMALY' || r.ai_classification === 'FALSE_ANOMALY');
+    return { key, reviewed: rs.length, decided: d.length, agreement_pct: pct(d.filter((r) => r.ai_classification === r.engineer_classification).length, d.length) };
+  });
 }
 
 export function accuracyReport(feedback: FeedbackRow[], completed: { classification: string | null }[]) {
-  const agree = feedback.filter((r) => r.ai_classification === r.engineer_classification);
+  // NEEDS_MANUAL_REVIEW is an abstention: it is neither agreement nor disagreement on the TRUE/FALSE call.
+  const decided = feedback.filter((r) => r.ai_classification === 'TRUE_ANOMALY' || r.ai_classification === 'FALSE_ANOMALY');
+  const agree = decided.filter((r) => r.ai_classification === r.engineer_classification);
   const aiTrue = feedback.filter((r) => r.ai_classification === 'TRUE_ANOMALY');
   const aiFalse = feedback.filter((r) => r.ai_classification === 'FALSE_ANOMALY');
   const confusion = new Map<string, number>();
@@ -23,7 +28,9 @@ export function accuracyReport(feedback: FeedbackRow[], completed: { classificat
   const manual = completed.filter((c) => c.classification === 'NEEDS_MANUAL_REVIEW').length;
   return {
     reviewed: feedback.length,
-    agreement_pct: pct(agree.length, feedback.length),
+    agreement_pct: pct(agree.length, decided.length),
+    decided_reviewed: decided.length,
+    abstained_reviewed: feedback.length - decided.length,
     true_precision_pct: pct(aiTrue.filter((r) => r.engineer_classification === 'TRUE_ANOMALY').length, aiTrue.length),
     true_decisions_reviewed: aiTrue.length,
     false_precision_pct: pct(aiFalse.filter((r) => r.engineer_classification === 'FALSE_ANOMALY').length, aiFalse.length),

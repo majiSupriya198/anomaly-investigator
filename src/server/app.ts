@@ -220,7 +220,7 @@ export function createApp(deps: AppDeps) {
     const fbRows = db.prepare(`SELECT fb.ai_classification, fb.engineer_classification FROM feedback fb JOIN (SELECT investigation_id, MAX(id) mid FROM feedback GROUP BY investigation_id) l ON l.mid = fb.id
       JOIN investigations ON investigations.id = fb.investigation_id ${f.sql}`).all(...f.args) as any[];
     const hubRows = db.prepare(`SELECT classification, hub_review_status FROM investigations ${f.sql ? f.sql + ' AND ' : 'WHERE '} status='COMPLETED' AND hub_review_status IS NOT NULL`).all(...f.args) as any[];
-    const hubComparable = hubRows.filter((r) => hubReviewToClass(r.hub_review_status));
+    const hubComparable = hubRows.filter((r) => hubReviewToClass(r.hub_review_status) && r.classification !== 'NEEDS_MANUAL_REVIEW');
     const byRoot = db.prepare(`SELECT root_cause, COUNT(*) n FROM investigations ${f.sql ? f.sql + ' AND ' : 'WHERE '} root_cause IS NOT NULL GROUP BY root_cause ORDER BY n DESC`).all(...f.args);
     res.json({
       processed: one(`status IN ('COMPLETED','OUT_OF_SCOPE')`),
@@ -234,7 +234,8 @@ export function createApp(deps: AppDeps) {
       by_root_cause: byRoot,
       validation: {
         engineer_reviewed: fbRows.length,
-        engineer_agreement_pct: fbRows.length ? Math.round((fbRows.filter((r) => r.ai_classification === r.engineer_classification).length / fbRows.length) * 1000) / 10 : null,
+        engineer_agreement_pct: (() => { const d = fbRows.filter((r) => r.ai_classification !== 'NEEDS_MANUAL_REVIEW'); return d.length ? Math.round((d.filter((r) => r.ai_classification === r.engineer_classification).length / d.length) * 1000) / 10 : null; })(),
+        engineer_decided: fbRows.filter((r) => r.ai_classification !== 'NEEDS_MANUAL_REVIEW').length,
         hub_comparable: hubComparable.length,
         hub_agreement_pct: hubComparable.length ? Math.round((hubComparable.filter((r) => hubReviewToClass(r.hub_review_status) === r.classification).length / hubComparable.length) * 1000) / 10 : null,
       },

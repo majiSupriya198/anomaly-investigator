@@ -44,7 +44,7 @@ export default function Dashboard() {
         <Kpi label="Manual review" value={summary?.needs_manual_review} tone="text-amber-700" />
         <Kpi label="Loading issues" value={summary?.website_loading_issues} />
         <Kpi label="Pending" value={summary?.pending} hint={summary?.failed ? `${summary.failed} failed` : undefined} tone="text-brand" />
-        <Kpi label="Accuracy vs engineers" value={v?.engineer_agreement_pct != null ? `${v.engineer_agreement_pct}%` : '—'} hint={`${v?.engineer_reviewed ?? 0} reviewed · Hub-level ${v?.hub_agreement_pct != null ? v.hub_agreement_pct + '%' : '—'} (n=${v?.hub_comparable ?? 0})`} />
+        <Kpi label="Accuracy vs engineers" value={v?.engineer_agreement_pct != null ? `${v.engineer_agreement_pct}%` : '—'} hint={`${v?.engineer_decided ?? 0} decided of ${v?.engineer_reviewed ?? 0} labelled · Hub-level ${v?.hub_agreement_pct != null ? v.hub_agreement_pct + '%' : '—'} (n=${v?.hub_comparable ?? 0})`} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

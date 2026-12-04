@@ -24,11 +24,11 @@ export default function Accuracy({ engineer }: { engineer: string }) {
       <div><h1 className="text-2xl">Accuracy and feedback</h1><p className="text-sm text-slate-500">AI decisions compared with engineer labels (latest label per sample).</p></div>
       <ErrorBox error={error} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label="Agreement" value={p(acc?.agreement_pct)} hint={`${acc?.reviewed ?? 0} labelled samples`} />
+        <Kpi label="Agreement (decided)" value={p(acc?.agreement_pct)} hint={`${acc?.decided_reviewed ?? 0} decided · ${acc?.abstained_reviewed ?? 0} manual-review labelled`} />
         <Kpi label="True anomaly precision" value={p(acc?.true_precision_pct)} hint={`n=${acc?.true_decisions_reviewed ?? 0}`} tone="text-rose-700" />
         <Kpi label="False anomaly precision" value={p(acc?.false_precision_pct)} hint={`n=${acc?.false_decisions_reviewed ?? 0}`} tone="text-emerald-700" />
         <Kpi label="Manual review rate" value={p(acc?.manual_review_rate_pct)} hint={`of ${acc?.completed ?? 0} completed`} tone="text-amber-700" />
-        <Kpi label="Disagreements" value={acc ? acc.reviewed - Math.round(((acc.agreement_pct ?? 0) * acc.reviewed) / 100) : '—'} />
+        <Kpi label="Labelled samples" value={acc?.reviewed ?? '—'} />
       </div>
       <div className="grid gap-6 md:grid-cols-2">
         <Breakdown title="By retailer" rows={acc?.by_retailer} />
@@ -79,7 +79,7 @@ export default function Accuracy({ engineer }: { engineer: string }) {
 function Breakdown({ title, rows }: { title: string; rows?: any[] }) {
   return (
     <div className="card p-5"><h2 className="mb-2 text-base">{title}</h2>
-      {rows?.length ? <table className="data"><thead><tr><th>Group</th><th>Reviewed</th><th>Agreement</th></tr></thead><tbody>{rows.map((r) => <tr key={r.key}><td>{r.key}</td><td>{r.reviewed}</td><td>{p(r.agreement_pct)}</td></tr>)}</tbody></table> : <p className="text-sm text-slate-500">No feedback yet.</p>}
+      {rows?.length ? <table className="data"><thead><tr><th>Group</th><th>Labelled</th><th>Decided</th><th>Agreement</th></tr></thead><tbody>{rows.map((r) => <tr key={r.key}><td>{r.key}</td><td>{r.reviewed}</td><td>{r.decided}</td><td>{p(r.agreement_pct)}</td></tr>)}</tbody></table> : <p className="text-sm text-slate-500">No feedback yet.</p>}
     </div>
   );
 }

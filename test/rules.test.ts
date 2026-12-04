@@ -17,7 +17,7 @@ const vision = (a: Partial<VisionShotFinding>, b: Partial<VisionShotFinding>, c:
 const history: HistoryStats = {
   rows: 30, real_crawls: 30, imputed_rows: 0, with_value: 29, null_or_empty: 1, zero: 0, success_pct: 96.7, distinct_values: [49.99],
   last_success_before_anchor: { ts: '2026-11-29', value: 49.99, screenshot_url: 'a' }, first_failure_at_or_after: null, latest: null,
-  stable_baseline_value: 49.99, baseline_reliability: 'RELIABLE', missing_days: 0, notes: [],
+  stable_baseline_value: 49.99, baseline_reliability: 'RELIABLE', baseline_stability: 'STABLE', long_run_value: 49.99, last_value_change_before_failure: null, missing_days: 0, notes: [],
 };
 const base = (o: Partial<PriceDecisionInput>): PriceDecisionInput => ({
   extractedAtDetection: null, productIdentity: 'MATCH', history, vision: null, retailerAllowsMissingPriceWhenOOS: true, ...o,
@@ -55,6 +55,13 @@ describe('decidePrice — spec scenarios', () => {
   it('loyalty points extracted on sold-out page → TRUE / INCORRECT_EXTRACTION', () => {
     const d = decidePrice(base({ extractedAtDetection: '795€', vision: vision({}, { attribute_visibility: 'NOT_VISIBLE', visible_attribute_value: null, out_of_stock_shown: true, other_values_that_could_be_confused: ['+795 myMediaMarkt-Punkte'] }, {}) }));
     expect([d.classification, d.root_cause]).toEqual(['TRUE_ANOMALY', 'INCORRECT_EXTRACTION']);
+  });
+  it('shifted baseline is a contradiction → confidence LOW even when the decision holds', () => {
+    const shifted = { ...history, stable_baseline_value: 1125, long_run_value: 247, baseline_stability: 'SHIFTED' as const, notes: ['Baseline shifted: recent value 1125 differs from the long-run value 247.'] };
+    const d = decidePrice(base({ history: shifted, extractedAtDetection: '795€', vision: vision({}, { attribute_visibility: 'NOT_VISIBLE', visible_attribute_value: null, out_of_stock_shown: true }, {}) }));
+    expect(d.classification).toBe('TRUE_ANOMALY');
+    expect(d.confidence).toBe('LOW');
+    expect(d.contradictory_evidence.join(' ')).toMatch(/Baseline shifted/);
   });
   it('identity uncertain → MANUAL even if everything else agrees', () => {
     const d = decidePrice(base({ productIdentity: 'UNCERTAIN', vision: vision({}, {}, {}) }));
