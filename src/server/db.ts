@@ -1,0 +1,76 @@
+// SQLite store (node:sqlite, no native build). One row per sample investigation = also the job record.
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+export type Db = DatabaseSync;
+
+export function openDb(file: string): Db {
+  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS investigations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sample_key TEXT NOT NULL,
+  pipeline_version TEXT NOT NULL,
+  anomaly_id TEXT NOT NULL, occurrence_id TEXT NOT NULL, evidence_index INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'QUEUED',          -- QUEUED | RUNNING | COMPLETED | OUT_OF_SCOPE | FAILED
+  attempts INTEGER NOT NULL DEFAULT 0,             -- attempts in the current run (retry budget)
+  runs INTEGER NOT NULL DEFAULT 0,                 -- total executions; agent_results.attempt stores this sequence
+  next_run_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  last_error TEXT,
+  retailer TEXT, country TEXT, attribute TEXT, issue_type TEXT,
+  product_no TEXT, product_name TEXT, product_url TEXT,
+  detected_at TEXT,                                -- first anomalous crawl for this product (screenshot B)
+  current_value TEXT,
+  classification TEXT, root_cause TEXT, confidence TEXT, rule_id TEXT,
+  hub_review_status TEXT,                          -- engineer review at anomaly level (Hub)
+  hub_sample_label TEXT,                           -- per-sample label in Hub, if any
+  vision_provider TEXT,
+  outcome_json TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (sample_key, pipeline_version)
+);
+CREATE INDEX IF NOT EXISTS ix_inv_status ON investigations(status, next_run_at);
+CREATE TABLE IF NOT EXISTS agent_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+  attempt INTEGER NOT NULL,
+  agent TEXT NOT NULL, status TEXT NOT NULL,
+  started_at TEXT NOT NULL, finished_at TEXT NOT NULL,
+  input_json TEXT, output_json TEXT, notes_json TEXT, errors_json TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ar_inv ON agent_results(investigation_id, attempt);
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  investigation_id INTEGER NOT NULL REFERENCES investigations(id),
+  anomaly_id TEXT NOT NULL, sample_key TEXT NOT NULL,
+  retailer TEXT, attribute TEXT,
+  ai_classification TEXT, ai_root_cause TEXT, ai_confidence TEXT, ai_rule_id TEXT, pipeline_version TEXT,
+  engineer_classification TEXT NOT NULL, engineer_root_cause TEXT,
+  agrees INTEGER NOT NULL,
+  reason TEXT,
+  screenshot_refs_json TEXT, historical_evidence_json TEXT,
+  engineer TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS ix_fb_inv ON feedback(investigation_id, created_at);
+CREATE TABLE IF NOT EXISTS rule_proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  feedback_id INTEGER REFERENCES feedback(id),
+  retailer TEXT, attribute TEXT,
+  target TEXT NOT NULL,                            -- DETERMINISTIC_RULE | RETAILER_CONFIG | VISION_PROMPT | THRESHOLD
+  description TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PROPOSED',         -- PROPOSED | APPROVED | REJECTED  (approval never changes rules automatically)
+  proposed_by TEXT NOT NULL, reviewed_by TEXT, review_note TEXT, reviewed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+`);
+  return db;
+}
+
+export const now = () => new Date().toISOString();
+export const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

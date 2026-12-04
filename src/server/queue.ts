@@ -1,0 +1,97 @@
+// Job queue over the investigations table: controlled concurrency, retries with exponential backoff,
+// resume after restart (RUNNING → QUEUED), and idempotency via UNIQUE(sample_key, pipeline_version).
+import type { SampleKey } from '../core/types.js';
+import { sampleKeyString } from '../core/types.js';
+import { investigate, PIPELINE_VERSION, type PipelineDeps, type InvestigationOutcome } from '../agents/pipeline.js';
+import { j, now, type Db } from './db.js';
+
+export const MAX_ATTEMPTS = 3;
+
+export function enqueue(db: Db, key: SampleKey, opts: { force?: boolean; holdUntil?: string } = {}): { id: number; created: boolean; requeued: boolean } {
+  const sk = sampleKeyString(key);
+  const existing = db.prepare('SELECT id, status FROM investigations WHERE sample_key = ? AND pipeline_version = ?').get(sk, PIPELINE_VERSION) as { id: number; status: string } | undefined;
+  if (existing) {
+    const rerun = opts.force ? !['QUEUED', 'RUNNING'].includes(existing.status) : existing.status === 'FAILED';
+    if (rerun) db.prepare(`UPDATE investigations SET status='QUEUED', attempts=0, last_error=NULL, next_run_at=?, updated_at=? WHERE id=?`).run(opts.holdUntil ?? now(), now(), existing.id);
+    return { id: existing.id, created: false, requeued: rerun };
+  }
+  const r = db.prepare('INSERT INTO investigations (sample_key, pipeline_version, anomaly_id, occurrence_id, evidence_index, next_run_at) VALUES (?,?,?,?,?,?)')
+    .run(sk, PIPELINE_VERSION, key.anomalyId, key.occurrenceId, key.evidenceIndex, opts.holdUntil ?? now());
+  return { id: Number(r.lastInsertRowid), created: true, requeued: false };
+}
+
+function persist(db: Db, id: number, attempt: number, o: InvestigationOutcome) {
+  const ins = db.prepare('INSERT INTO agent_results (investigation_id, attempt, agent, status, started_at, finished_at, input_json, output_json, notes_json, errors_json) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  for (const r of o.runs) ins.run(id, attempt, r.agent, r.status, r.startedAt, r.finishedAt, j(r.input), j(r.data), j(r.notes), j(r.errors));
+  const c = o.context, d = o.decision;
+  const label = c?.engineer_sample_label;
+  db.prepare(`UPDATE investigations SET retailer=?, country=?, attribute=?, issue_type=?, product_no=?, product_name=?, product_url=?, detected_at=?, current_value=?,
+    classification=?, root_cause=?, confidence=?, rule_id=?, hub_review_status=?, hub_sample_label=?, vision_provider=?, outcome_json=?, updated_at=? WHERE id=?`).run(
+    c?.anomaly.retailer ?? null, c?.docs?.country ?? null, c?.attribute ?? null, c?.anomaly.issue_type ?? null,
+    c?.docs?.productNo ?? null, c?.docs?.name ?? null, c?.docs?.productUrl ?? null,
+    o.history?.screenshots.B.ts ?? c?.anchor ?? null,
+    (o.history?.screenshots.C?.value != null ? String(o.history.screenshots.C.value) : c?.evidence.attribute_value != null ? String(c.evidence.attribute_value) : null)?.slice(0, 120) ?? null,
+    d?.classification ?? null, d?.root_cause ?? null, d?.confidence ?? null, d?.rule_id ?? null,
+    c?.anomaly.review_status ?? null, label == null ? null : typeof label === 'string' ? label : JSON.stringify(label),
+    o.screenshots?.provider ?? null, j({ ...o, runs: undefined }), now(), id);
+}
+
+export class Worker {
+  private active = 0;
+  private timer: NodeJS.Timeout | null = null;
+  constructor(private db: Db, private deps: PipelineDeps, private concurrency = 2, private log = console) {}
+
+  start(intervalMs = 1000) {
+    const n = this.db.prepare(`UPDATE investigations SET status='QUEUED', updated_at=? WHERE status='RUNNING'`).run(now()).changes;
+    if (n) this.log.info(`[queue] resumed ${n} interrupted investigation(s)`);
+    this.timer = setInterval(() => this.tick(), intervalMs);
+    return this;
+  }
+  stop() { if (this.timer) clearInterval(this.timer); }
+  get busy() { return this.active; }
+
+  tick() {
+    while (this.active < this.concurrency) {
+      const row = this.db.prepare(`SELECT id, anomaly_id, occurrence_id, evidence_index, attempts, runs FROM investigations WHERE status='QUEUED' AND next_run_at <= ? ORDER BY id LIMIT 1`).get(now()) as any;
+      if (!row) return;
+      // claim atomically
+      const claimed = this.db.prepare(`UPDATE investigations SET status='RUNNING', attempts=attempts+1, runs=runs+1, updated_at=? WHERE id=? AND status='QUEUED'`).run(now(), row.id).changes;
+      if (!claimed) continue;
+      this.active++;
+      this.runOne(row.id, { anomalyId: row.anomaly_id, occurrenceId: row.occurrence_id, evidenceIndex: row.evidence_index }, row.attempts + 1, row.runs + 1)
+        .finally(() => { this.active--; });
+    }
+  }
+
+  async runOne(id: number, key: SampleKey, attempt: number, run = attempt) {
+    const t0 = Date.now();
+    let o: InvestigationOutcome;
+    try { o = await investigate(this.deps, key); } catch (e) { o = { status: 'FAILED', context: null, history: null, screenshots: null, product: null, decision: null, runs: [], error: (e as Error).message }; }
+    persist(this.db, id, run, o);
+    // Any failed agent (Hub/Databricks/GCS/vision transient errors) → retry; a decision is never made on a failed agent.
+    const failed = o.runs.filter((r) => r.status === 'FAILED');
+    if (o.status === 'FAILED' || failed.length) {
+      const err = o.error || failed.map((r) => `${r.agent}: ${r.errors.join('; ')}`).join(' | ') || 'unknown error';
+      // Auth/config errors will not fix themselves: fail fast with a clear message instead of retrying.
+      const permanent = /\b(401|403)\b|not configured|out of range|not found on anomaly/i.test(err);
+      if (!permanent && attempt < MAX_ATTEMPTS) {
+        const delay = 15_000 * 2 ** (attempt - 1);
+        this.db.prepare(`UPDATE investigations SET status='QUEUED', last_error=?, next_run_at=?, classification=NULL, root_cause=NULL, confidence=NULL, rule_id=NULL, updated_at=? WHERE id=?`)
+          .run(err, new Date(Date.now() + delay).toISOString(), now(), id);
+        this.log.warn(`[queue] #${id} attempt ${attempt} failed, retry in ${delay / 1000}s: ${err}`);
+      } else {
+        this.db.prepare(`UPDATE investigations SET status='FAILED', last_error=?, classification=NULL, root_cause=NULL, confidence=NULL, rule_id=NULL, updated_at=? WHERE id=?`).run(err, now(), id);
+        this.log.error(`[queue] #${id} failed after ${attempt} attempts: ${err}`);
+      }
+      return;
+    }
+    this.db.prepare(`UPDATE investigations SET status=?, last_error=NULL, updated_at=? WHERE id=?`).run(o.status, now(), id);
+    this.log.info(`[queue] #${id} ${o.status} ${o.decision ? `${o.decision.classification}/${o.decision.root_cause}/${o.decision.confidence}` : ''} in ${Date.now() - t0} ms`);
+  }
+}
+
+/** Release held jobs (used after a bulk history prefetch). */
+export function release(db: Db, ids: number[]) {
+  const st = db.prepare(`UPDATE investigations SET next_run_at=? WHERE id=? AND status='QUEUED'`);
+  for (const id of ids) st.run(now(), id);
+}
