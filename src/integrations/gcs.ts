@@ -3,7 +3,8 @@
 import type { DocsJson } from '../core/types.js';
 import { cachedGet } from './http.js';
 
-const CRAWL_RE = /^(https:\/\/storage\.googleapis\.com\/[^/]+\/storage\/([^/]+)\/pages\/(\d{4})\/(\d{2})\/(\d{2})\/([^/]+)\/)(?:docs_)?([0-9a-f]{40})\.(jpg|jpeg|json|html)$/i;
+const CRAWL_RE = /^(https:\/\/storage\.googleapis\.com\/[^/]+\/storage\/([^/]+)\/pages\/(\d{4})\/(\d{2})\/(\d{2})\/([^/]+)\/)(?:docs_)?([0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|jpeg|json|html)$/i;
+// Crawl ids are sha1 for most retailers and UUIDs for some (e.g. Sams-Club-US, verified 2026-12-07).
 
 export interface CrawlRef {
   dir: string; retailer: string; date: string; pageType: string; id: string;
@@ -31,7 +32,7 @@ export async function fetchDocsJson(docsUrl: string): Promise<{ status: number; 
   const raw = JSON.parse(res.body.toString('utf8'));
   const d = Array.isArray(raw) ? raw[0] : raw;
   if (!d || typeof d !== 'object') return { status: res.status, docs: null, raw };
-  const md = d.metadata ?? {}, g = d.gather ?? {}, ex = d.extract ?? {}, pa = d.parsed ?? {};
+  const md = d.metadata ?? {}, g = d.gather ?? {}, ex = d.extract ?? {}, pa = d.parsed ?? {}, fb = d.feedback ?? {};
   return {
     status: res.status,
     raw,
@@ -55,6 +56,7 @@ export async function fetchDocsJson(docsUrl: string): Promise<{ status: number; 
       brand: str(ex.brand),
       extract: ex,
       parsed: pa,
+      feedback: fb,
     },
   };
 }
@@ -62,5 +64,18 @@ export async function fetchDocsJson(docsUrl: string): Promise<{ status: number; 
 export async function fetchImage(url: string): Promise<{ status: number; data?: Buffer; mediaType?: string }> {
   const res = await cachedGet(url);
   if (res.status !== 200) return { status: res.status };
-  return { status: 200, data: res.body, mediaType: res.contentType.split(';')[0] || 'image/jpeg' };
+  const mediaType = res.contentType.split(';')[0] || 'image/jpeg';
+  // Never hand HTML or XML error bodies to the image decoder or the vision model.
+  if (!mediaType.startsWith('image/')) return { status: 415 };
+  return { status: 200, data: res.body, mediaType };
 }
+
+/** Archived page (HTML) for a crawl, as text. null when unavailable. */
+export async function fetchArchiveHtml(url: string): Promise<{ status: number; html: string | null }> {
+  const res = await cachedGet(url);
+  if (res.status !== 200 || !/html/i.test(res.contentType)) return { status: res.status === 200 ? 415 : res.status, html: null };
+  return { status: 200, html: res.body.toString('utf8') };
+}
+
+/** 64-hex ids (e.g. Instacart metadata.productNo) are a different identifier scheme from retailer product numbers. */
+export const isHashId = (s?: string | null) => !!s && /^[0-9a-f]{64}$/i.test(s);

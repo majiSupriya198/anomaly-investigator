@@ -58,6 +58,18 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS ix_fb_inv ON feedback(investigation_id, created_at);
+CREATE TABLE IF NOT EXISTS uploads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  filename TEXT NOT NULL, uploaded_by TEXT NOT NULL,
+  anomalies INTEGER NOT NULL, samples INTEGER NOT NULL,
+  skipped_json TEXT, warnings_json TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS upload_items (
+  upload_id INTEGER NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+  investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+  PRIMARY KEY (upload_id, investigation_id)
+);
 CREATE TABLE IF NOT EXISTS rule_proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   feedback_id INTEGER REFERENCES feedback(id),
@@ -68,7 +80,36 @@ CREATE TABLE IF NOT EXISTS rule_proposals (
   proposed_by TEXT NOT NULL, reviewed_by TEXT, review_note TEXT, reviewed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+-- Anomaly Hub actions (review-signal per sample). One row per sample+verdict = idempotency key.
+CREATE TABLE IF NOT EXISTS hub_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+  sample_key TEXT NOT NULL,
+  anomaly_id TEXT NOT NULL, occurrence_id TEXT NOT NULL, evidence_index INTEGER NOT NULL,
+  verdict TEXT NOT NULL,                     -- true_anomaly | false_positive
+  reason TEXT NOT NULL,
+  mode TEXT NOT NULL,                        -- SHADOW | APPROVAL | AUTO (mode when the action was prepared)
+  status TEXT NOT NULL,                      -- RECOMMENDED | PENDING_APPROVAL | QUEUED | SUBMITTING | CONFIRMED | FAILED | SKIPPED | REJECTED
+  confidence_score INTEGER, eligibility TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT,
+  approved_by TEXT, approved_at TEXT,
+  hub_response_json TEXT, last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (sample_key, verdict)
+);
+CREATE TABLE IF NOT EXISTS hub_action_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  action_id INTEGER NOT NULL REFERENCES hub_actions(id) ON DELETE CASCADE,
+  event TEXT NOT NULL, actor TEXT NOT NULL, detail_json TEXT,
+  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 `);
+  // Additive migrations for databases created by earlier versions.
+  const cols = new Set((db.prepare('PRAGMA table_info(investigations)').all() as { name: string }[]).map((c) => c.name));
+  for (const [c, t] of [['confidence_score', 'INTEGER'], ['eligibility', 'TEXT'], ['stage', 'INTEGER']] as const) if (!cols.has(c)) db.exec(`ALTER TABLE investigations ADD COLUMN ${c} ${t}`);
+  const fcols = new Set((db.prepare('PRAGMA table_info(feedback)').all() as { name: string }[]).map((c) => c.name));
+  for (const [c, t] of [['ai_confidence_score', 'INTEGER'], ['hub_action_status', 'TEXT'], ['evidence_path', 'TEXT']] as const) if (!fcols.has(c)) db.exec(`ALTER TABLE feedback ADD COLUMN ${c} ${t}`);
   return db;
 }
 

@@ -1,0 +1,1445 @@
+[
+  {
+    "active": true,
+    "attributes": [
+      "extract.outOfStock"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-001",
+    "popularity": 27,
+    "source": "generalized",
+    "text": "Product is not out of stock when at least one fulfillment option (for example pickup or delivery) is available.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-002",
+    "popularity": 26,
+    "source": "generalized",
+    "text": "Site-wide or retailer-level offers (for example banners, website-exclusive offers or app offers) are not specific to the main product and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.bulletPoints"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-003",
+    "popularity": 18,
+    "source": "generalized",
+    "text": "Bullet markers or separators (plain-text paragraph, decorative symbols) are not preserved during extraction, so individual bullet points cannot be reliably extracted. This is a known limitation.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.ingredients"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-004",
+    "popularity": 13,
+    "source": "generalized",
+    "text": "The extracted value is correct and comes from the main product's ingredients section; the deterministic comparison mismatches because the DOM contains repeated or additional content, so this is not a true anomaly.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.ingredients"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-005",
+    "popularity": 12,
+    "source": "generalized",
+    "text": "Ingredients that are visible only in an image are not directly extractable text and must not be extracted as ingredients.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-006",
+    "popularity": 15,
+    "source": "generalized",
+    "text": "Price display and price-qualifier text (for example current price, VAT-inclusive price, loyalty-conditioned price or price-availability messages) that states no discount or offer must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-007",
+    "popularity": 30,
+    "source": "generalized",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-008",
+    "popularity": 12,
+    "source": "generalized",
+    "text": "Cart-level savings and subscribe-related pricing or discounts must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-009",
+    "popularity": 17,
+    "source": "generalized",
+    "text": "Sign-up, registration or new-customer offers are retailer-level and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-010",
+    "popularity": 9,
+    "source": "csv",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-011",
+    "popularity": 16,
+    "source": "generalized",
+    "text": "Membership, club and loyalty-program benefits or sign-ups are not product-specific promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-012",
+    "popularity": 9,
+    "source": "generalized",
+    "text": "Payment, financing, installment and credit card offers are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-013",
+    "popularity": 7,
+    "source": "generalized",
+    "text": "A price that belongs to a different variant, not the currently selected one, must not be extracted as the main product price.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "feedback.commentCount"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-014",
+    "popularity": 9,
+    "source": "generalized",
+    "text": "The extracted comment count is correct for the current product; the validation referenced a different product's or an outdated value, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-015",
+    "popularity": 6,
+    "source": "generalized",
+    "text": "The extracted price is correct for the current product; the validation referenced a price from a different product, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-016",
+    "popularity": 6,
+    "source": "generalized",
+    "text": "The value is present and has been successfully extracted from the product page. The DOM contains repeated product content, which can cause a difference between the DOM value and the extracted value. Therefore, this should not be considered a true anomaly.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.sponsored"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-017",
+    "popularity": 6,
+    "source": "generalized",
+    "text": "A localized sponsored label (for example the German word for 'Sponsored') present in the HTML and rendered page is a valid non-null value.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-018",
+    "popularity": 6,
+    "source": "csv",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.groupId"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-019",
+    "popularity": 5,
+    "source": "generalized",
+    "text": "In the retailer rules flow, extract groupId only for products with variants; do not extract it for single products.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.hasRichContent"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-020",
+    "popularity": 6,
+    "source": "generalized",
+    "text": "Informational or editorial content (for example buying guides, reviews or a nutrition label image) is not rich content for the main product.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "feedback.avgRating"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-021",
+    "popularity": 4,
+    "source": "generalized",
+    "text": "The extracted average rating is correct for the current product; the validation referenced a different product's value, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-022",
+    "popularity": 4,
+    "source": "generalized",
+    "text": "Purchase limit notices are not promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-023",
+    "popularity": 4,
+    "source": "generalized",
+    "text": "A promotion that belongs to a different product must not be extracted as the main product's promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-024",
+    "popularity": 4,
+    "source": "csv",
+    "text": "Site-wide or retailer-level offers (for example banners, website-exclusive offers or app offers) are not specific to the main product and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-025",
+    "popularity": 7,
+    "source": "generalized",
+    "text": "Conditional offers that require purchasing additional items, services or multiple products must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-026",
+    "popularity": 4,
+    "source": "csv",
+    "text": "Sign-up, registration or new-customer offers are retailer-level and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.imageUrl"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-027",
+    "popularity": 3,
+    "source": "generalized",
+    "text": "Images that are hidden until a user interaction (for example a click) are still part of the product's image set and are valid extractions.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.name"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-028",
+    "popularity": 3,
+    "source": "generalized",
+    "text": "A product name from a hidden or background listing, while the page shows a product-unavailable popup, does not represent the displayed main product.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-029",
+    "popularity": 7,
+    "source": "generalized",
+    "text": "Names that appear only as contact, returns or EU Responsible Person details are not explicitly identified as the product's manufacturer and must not be extracted as manufacturer.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.bulletPoints"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-030",
+    "popularity": 3,
+    "source": "csv",
+    "text": "Bullet point is visible only in the screenshot and not present in the HTML, as it is rendered using CSS ::before.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-031",
+    "popularity": 3,
+    "source": "csv",
+    "text": "Site-wide or retailer-level offers (for example banners, website-exclusive offers or app offers) are not specific to the main product and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-032",
+    "popularity": 3,
+    "source": "csv",
+    "text": "Conditional offers that require purchasing additional items, services or multiple products must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-033",
+    "popularity": 5,
+    "source": "generalized",
+    "text": "Brand, commercial brand or trademark information is not manufacturer information and must not be extracted as manufacturer unless a separate manufacturer is explicitly specified.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-034",
+    "popularity": 3,
+    "source": "csv",
+    "text": "Membership, club and loyalty-program benefits or sign-ups are not product-specific promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.imageUrl"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-035",
+    "popularity": 4,
+    "source": "generalized",
+    "text": "The visible image count on the screenshot must not be used alone to validate or null the extracted image URLs, for example when the page has loading issues.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.pricePerUnit"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-036",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A pricePerUnit value that belongs to an unselected variant, not the currently selected variant, must not be extracted.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.instructions"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-037",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "Usage instructions that appear only in an image are not directly extractable text and must not be extracted as instructions.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.instructions"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-038",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "Instructions must not be extracted from general description text without a dedicated Instructions, Directions or Usage section or label.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.imageUrl"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-039",
+    "popularity": 2,
+    "source": "csv",
+    "text": "The visible image count on the screenshot must not be used alone to validate or null the extracted image URLs, for example when the page has loading issues.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-040",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-041",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Cart-level savings and subscribe-related pricing or discounts must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-042",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "Generic marketing text without a concrete offer value (such as a currency amount, percentage, multi-buy, bundle or coupon) is not valid promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-043",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Names that appear only as contact, returns or EU Responsible Person details are not explicitly identified as the product's manufacturer and must not be extracted as manufacturer.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.name"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-044",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A store or retailer name is not a product name and must not be extracted as name.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-045",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Price display and price-qualifier text (for example current price, VAT-inclusive price, loyalty-conditioned price or price-availability messages) that states no discount or offer must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.outOfStock"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-046",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "Product is not out of stock when the selected variant is available (for example, Add to Cart is active) and only an unselected variant is out of stock.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-047",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "Description content that exists only in an image must not be extracted as the description.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.outOfStock"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-048",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A missing Add to Cart button or a quantity of 0, on its own, is not sufficient evidence to classify a product as out of stock.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-049",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Membership, club and loyalty-program benefits or sign-ups are not product-specific promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.hasRichContent"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-050",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A promotional image module (for example a profile sign-up banner) is not rich content.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-051",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Price display and price-qualifier text (for example current price, VAT-inclusive price, loyalty-conditioned price or price-availability messages) that states no discount or offer must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-052",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Sign-up, registration or new-customer offers are retailer-level and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.ingredients"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-053",
+    "popularity": 3,
+    "source": "generalized",
+    "text": "Ingredients must not be extracted from the product description or claims when there is no ingredients-specific section or label.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-054",
+    "popularity": 2,
+    "source": "csv",
+    "text": "Membership, club and loyalty-program benefits or sign-ups are not product-specific promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-055",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A price that belongs to a similar or related product must not be extracted as the main product price.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-056",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "Values that differ only in separator (for example x versus /) with the same quantity and units are semantically equal and are not an anomaly.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-057",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "A price range displayed on the page is a valid price value when it is extracted as displayed.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-058",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "A price of 0.00 must not be extracted as the product price; return null.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-059",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A price must not be extracted when no price is visible on the rendered page, including when a value exists only in markdown or JSON data.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-060",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A bare number without a supported measurement unit (such as g, kg, ml or L) must not be extracted as netQuantity and must remain null.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-061",
+    "popularity": 1,
+    "source": "csv",
+    "text": "A bare number without a supported measurement unit (such as g, kg, ml or L) must not be extracted as netQuantity and must remain null.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.ingredients"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-062",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "Ingredients must not be inferred from a differently labeled field (for example Material) when no Ingredients or Composition label is present.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "feedback.commentCount"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-063",
+    "popularity": 1,
+    "source": "csv",
+    "text": "The extracted comment count is correct for the current product; the validation referenced a different product's or an outdated value, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "feedback.commentCount"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-064",
+    "popularity": 1,
+    "source": "csv",
+    "text": "The extracted comment count is correct for the current product; the validation referenced a different product's or an outdated value, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "feedback.commentCount"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-065",
+    "popularity": 1,
+    "source": "csv",
+    "text": "The extracted comment count is correct for the current product; the validation referenced a different product's or an outdated value, so this is not an extraction issue.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.instructions"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-066",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "Storage, serving and warning statements are not actionable usage instructions and must not be extracted as instructions.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.ingredients"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-067",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Ingredients must not be extracted from the product description or claims when there is no ingredients-specific section or label.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "feedback.commentCount"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-068",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "A comment count present only in JSON or other data must not be treated as confirmed when the review section is not visible on the loaded page.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.pricePerUnit"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-069",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "A single displayed price with no per-unit indicator is the main price and must not be classified as pricePerUnit.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-070",
+    "popularity": 3,
+    "source": "generalized",
+    "text": "Description must be extracted only from the dedicated Description section, not from other sections such as Highlights, Product information or Brand information.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-071",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "Sales-volume or popularity indicators (for example 'bought in last month') are not promotions, discounts or offers and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-072",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "A price taken from a hidden element, not the main product's visible price slot, must not be extracted as the product price.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.video"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-073",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "A video section heading or manufacturer-provided content block is not sufficient evidence of a product video; extract only an actual playable product video.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-074",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Description must be extracted only from the dedicated Description section, not from other sections such as Highlights, Product information or Brand information.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-075",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Payment, financing, installment and credit card offers are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-076",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Brand, commercial brand or trademark information is not manufacturer information and must not be extracted as manufacturer unless a separate manufacturer is explicitly specified.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-077",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Brand, commercial brand or trademark information is not manufacturer information and must not be extracted as manufacturer unless a separate manufacturer is explicitly specified.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.bulletPoints"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-078",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Bullet markers or separators (plain-text paragraph, decorative symbols) are not preserved during extraction, so individual bullet points cannot be reliably extracted. This is a known limitation.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.bulletPoints"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-079",
+    "popularity": 1,
+    "source": "generalized",
+    "text": "Points embedded in an image (for example a consumer notice) are not product bullet points and must not be extracted as bulletPoints.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-080",
+    "popularity": 4,
+    "source": "generalized",
+    "text": "Competition, sweepstakes and ticket campaigns are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-081",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Sign-up, registration or new-customer offers are retailer-level and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-082",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Names that appear only as contact, returns or EU Responsible Person details are not explicitly identified as the product's manufacturer and must not be extracted as manufacturer.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.manufacturer"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-083",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Names that appear only as contact, returns or EU Responsible Person details are not explicitly identified as the product's manufacturer and must not be extracted as manufacturer.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-084",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-085",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Envío GRATIS a España a partir de 99€",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.video"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-086",
+    "popularity": 2,
+    "source": "generalized",
+    "text": "UI elements that are not product videos (for example a chat-widget play icon or an image thumbnail) must not be extracted as the product video.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.outOfStock"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-087",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Gather is not done.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.price"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-088",
+    "popularity": 1,
+    "source": "csv",
+    "text": "A price must not be extracted when no price is visible on the rendered page, including when a value exists only in markdown or JSON data.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": null,
+    "id": "fb-089",
+    "popularity": 3,
+    "source": "generalized",
+    "text": "Pack size and item-count fields (for example number of packs or rolls) indicate quantity of items, not net quantity, and must not be extracted as netQuantity.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-090",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Pack size and item-count fields (for example number of packs or rolls) indicate quantity of items, not net quantity, and must not be extracted as netQuantity.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-091",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Pack size and item-count fields (for example number of packs or rolls) indicate quantity of items, not net quantity, and must not be extracted as netQuantity.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.hasRichContent"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-092",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Informational or editorial content (for example buying guides, reviews or a nutrition label image) is not rich content for the main product.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-093",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Sign-up, registration or new-customer offers are retailer-level and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-094",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Shipping, delivery and other logistical offers (for example free shipping) must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-095",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Description must be extracted only from the dedicated Description section, not from other sections such as Highlights, Product information or Brand information.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-096",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Site-wide or retailer-level offers (for example banners, website-exclusive offers or app offers) are not specific to the main product and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-097",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Payment, financing, installment and credit card offers are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-098",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Membership, club and loyalty-program benefits or sign-ups are not product-specific promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-099",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Competition, sweepstakes and ticket campaigns are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-100",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Competition, sweepstakes and ticket campaigns are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-101",
+    "popularity": 1,
+    "source": "csv",
+    "text": "Competition, sweepstakes and ticket campaigns are not product promotions and must not be extracted as promotionText.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.video"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-102",
+    "popularity": 1,
+    "source": "csv",
+    "text": "UI elements that are not product videos (for example a chat-widget play icon or an image thumbnail) must not be extracted as the product video.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": false,
+    "attributes": [
+      "extract.video"
+    ],
+    "createdAt": "2026-10-01T11:35:05.197Z",
+    "deletedAt": "2026-10-12T07:36:34Z",
+    "id": "fb-103",
+    "popularity": 1,
+    "source": "csv",
+    "text": "A video section heading or manufacturer-provided content block is not sufficient evidence of a product video; extract only an actual playable product video.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.imageUrl"
+    ],
+    "createdAt": "2026-10-12T07:36:34Z",
+    "deletedAt": null,
+    "id": "fb-104",
+    "popularity": 0,
+    "source": "sheet",
+    "text": "The anomaly detection is incorrectly expecting the Image URL to be in .jpg/.svg format. For this retailer, the extracted Image URL is expected to use the .res resource format, so the .res URL should be considered valid and the .jpg/.svg format should not be treated as the expected value.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.bulletPoints"
+    ],
+    "createdAt": "2026-10-12T07:36:34Z",
+    "deletedAt": null,
+    "id": "fb-105",
+    "popularity": 0,
+    "source": "sheet",
+    "text": "This is a false positive. The bullet points are present in the page DOM, but they are inside a collapsed accordion element, so they are not visible in the screenshot. A bullet point that is hidden in the screenshot should not be treated as missing or mismatched when it is present in the DOM. The suggested bullet points are not valid bullet points: they contain no bullet symbol or list markup (such as •, -, or <li>) and read as a continuous description paragraph. Text that looks like a description should not be treated as bulletPoints.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.gtin"
+    ],
+    "createdAt": "2026-10-12T07:36:34Z",
+    "deletedAt": null,
+    "id": "fb-106",
+    "popularity": 0,
+    "source": "sheet",
+    "text": "This is a false positive. The GTIN is not visible in the screenshot, but it is present in the page DOM, inside the script[type=\"application/ld+json\"] structured data. The extracted GTIN comes from that structured data and is correct for the main product. A value that is missing from the screenshot but present in the page's structured data should not be flagged as an extraction error.",
+    "updatedAt": "2026-10-12T07:36:34Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.priceperunit"
+    ],
+    "createdAt": "2026-10-14T07:42:28.520Z",
+    "deletedAt": null,
+    "id": "fb-107",
+    "popularity": 0,
+    "source": "admin-local",
+    "text": "The extracted unit price is correct as displayed on the page. The suggested value is incorrect and should be updated to match the actual extracted value.",
+    "updatedAt": "2026-10-14T07:43:50.353Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.netQuantity"
+    ],
+    "createdAt": "2026-10-15T07:36:17.867Z",
+    "deletedAt": null,
+    "id": "fb-108",
+    "popularity": 0,
+    "source": "admin-local",
+    "text": "The extracted value is correct and accurately represents the product's net quantity. The difference in formatting (x instead of /) does not affect the meaning or correctness of the extracted value.",
+    "updatedAt": "2026-10-15T09:17:29.340Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.promotionText"
+    ],
+    "createdAt": "2026-10-15T09:13:57.221Z",
+    "deletedAt": null,
+    "id": "fb-109",
+    "popularity": 0,
+    "source": "admin-local",
+    "text": "The promotion text is being extracted correctly and accurately reflects the offer displayed on the page. The extraction should be considered valid, and no changes are required.",
+    "updatedAt": "2026-10-15T09:13:57.221Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.imageUrl"
+    ],
+    "createdAt": "2026-10-26T08:19:00.286Z",
+    "deletedAt": null,
+    "id": "fb-110",
+    "popularity": 0,
+    "source": "admin-local",
+    "text": "The product page displays a default (placeholder) image in place of a product-specific image. Since the live retailer page shows this default image for the product, extracting it is correct. This is a false positive.",
+    "updatedAt": "2026-10-26T08:19:00.286Z"
+  },
+  {
+    "active": true,
+    "attributes": [
+      "extract.description"
+    ],
+    "createdAt": "2026-10-29T09:04:38.083Z",
+    "deletedAt": null,
+    "id": "fb-111",
+    "popularity": 0,
+    "source": "admin-local",
+    "text": "The extracted product description is correct. The description isn’t visible in the screenshot or on the rendered page, but it is present in the page’s DOM. The text refers to the main product (ROG XREAL R1), and it’s a narrative description rather than a product name, a list of specifications, or A+ content. Because it comes from the DOM, the extraction is valid even though the UI doesn’t show it.",
+    "updatedAt": "2026-10-29T09:04:38.083Z"
+  }
+]

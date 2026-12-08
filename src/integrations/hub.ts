@@ -42,7 +42,14 @@ export function parseEvidence(raw: unknown): HubEvidence[] {
   return [];
 }
 
+/** Any GCS crawl object referenced by the evidence (screenshot, archive or docs). Not necessarily an image. */
 export function screenshotUrlOf(e: HubEvidence): string | undefined {
-  const u = (e.url ?? e.gather_screenshot_url) as string | undefined;
-  return u && /\.jpe?g$/i.test(u) ? u : u;
+  const cands = [e.url, e.gather_screenshot_url, e.gather_archive_url].filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u));
+  return cands[0];
+}
+
+/** Some evidence carries the retailer product number in `url` instead of a link (detected_via "none"). */
+export function productNoHintOf(e: HubEvidence): string | undefined {
+  const u = typeof e.url === 'string' ? e.url.trim() : '';
+  return /^[A-Za-z0-9-]{4,40}$/.test(u) && !/^https?:/.test(u) ? u : undefined;
 }

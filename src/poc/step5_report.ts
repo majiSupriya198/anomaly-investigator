@@ -64,7 +64,7 @@ for (const s of summary) {
   const sc = r.screenshots;
   const vis = (role: string) => r.vision.shots.find((x: any) => x.role === role);
   L(`5. **Screenshot A** (${day(sc.A?.ts)}, extracted ${fmt(sc.A?.value)}): ${sc.A?.url ?? 'none'} — vision: ${vis('A_previous_success')?.observations ?? '—'}`);
-  L(`6. **Screenshot B** (${day(sc.B?.ts)}, extracted ${fmt(sc.B?.value)}): ${sc.B?.url ?? 'none'} — vision: ${vis('B_first_anomaly')?.observations ?? '—'}`);
+  L(`6. **Screenshot B** (${day(sc.B?.ts)}, extracted ${fmt(sc.B?.value)}): ${sc.B?.url ?? 'none'} — vision: ${(vis('anomaly_date') ?? vis('B_first_anomaly'))?.observations ?? '—'}`);
   L(`7. **Screenshot C** (${day(sc.C?.ts)}, extracted ${fmt(sc.C?.value)}): ${sc.C?.url ?? 'none'} — vision: ${vis('C_latest')?.observations ?? '—'}`);
   const d = r.decision;
   L(`8–9. **Root cause:** ${d.root_cause} (rule ${d.rule_id}) — ${d.reason}`);

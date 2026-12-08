@@ -9,15 +9,16 @@ import { normalizePrice } from '../core/normalize/price.js';
 import { gcsTimeline, type GcsDay } from '../integrations/gcsHistory.js';
 import { fetchImage } from '../integrations/gcs.js';
 import { heroCrop } from '../integrations/image.js';
-import { ClaudeVisionProvider, MockVisionProvider, type VisionProvider, type VisionShotInput } from '../integrations/vision.js';
-import { decidePrice } from '../core/rules/price.js';
+import { type VisionProvider, type VisionShotInput } from '../integrations/vision.js';
+import { createVisionProvider } from '../integrations/visionFactory.js';
+import { decidePrice } from '../core/rules/decide.js';
 import { retailerConfig } from '../core/config/retailers.js';
 import { OUT, loadJson, saveJson, saveText } from './common.js';
 import { writeFile, mkdir } from 'node:fs/promises';
 
 const TODAY = new Date().toISOString().slice(0, 10);
-const vision: VisionProvider = process.env.ANTHROPIC_API_KEY ? new ClaudeVisionProvider() : new MockVisionProvider();
-if (vision.name === 'mock') console.warn('[vision] ANTHROPIC_API_KEY not set — using MockVisionProvider (all screenshot findings INCONCLUSIVE).');
+const vision: VisionProvider = createVisionProvider();
+if (vision.name === 'mock') console.warn('[vision] No vision key set (GEMINI_API_KEY or ANTHROPIC_API_KEY) — using MockVisionProvider (all screenshot findings INCONCLUSIVE).');
 
 // ---- collect sample contexts
 const contexts: { rel: string; ctx: any }[] = [];
@@ -107,24 +108,26 @@ for (const { rel, ctx } of contexts) {
   const shots: VisionShotInput[] = [];
   const cropDir = path.join(OUT, rel, 'crops');
   await mkdir(cropDir, { recursive: true });
-  for (const [role, s] of [['A_previous_success', A], ['B_first_anomaly', B], ['C_latest', C]] as const) {
+  // compare-v3: the primary screenshot is the Hub sample's own (anomaly-date) crawl, not the first failure in history.
+  const D = { url: shotB0, ts: anchor, value: hubValue };
+  for (const [role, s] of [['anomaly_date', D], ['A_previous_success', A], ['C_latest', C]] as const) {
     let image;
     if (s?.url) {
       const img = await fetchImage(s.url);
       if (img.data) { const c = await heroCrop(img.data, retailerConfig(ctx.anomaly.retailer).heroCropPx); image = { data: c.data, mediaType: c.mediaType }; await writeFile(path.join(cropDir, `${role}.jpg`), c.data); }
     }
-    shots.push({ role, url: s?.url ?? '', crawledAt: s?.ts, extractedValue: s?.value ?? null, image });
+    shots.push({ role, url: s?.url ?? '', crawledAt: s?.ts, image });
   }
   const v = await vision.compare({ retailer: ctx.anomaly.retailer, attribute: attr, productNo: docs.productNo, productName: docs.name, shots });
   report.vision = { provider: vision.name, ...v };
 
-  const visionIdentity = v.shots.find((s) => s.role === 'B_first_anomaly')?.product_identity ?? 'UNCERTAIN';
+  const visionIdentity = v.shots.find((s) => s.role === 'anomaly_date')?.product_identity ?? 'UNCERTAIN';
   const productIdentity = productIdDocs === 'MATCH' && visionIdentity === 'MATCH' ? 'MATCH' : (visionIdentity === 'MISMATCH' ? 'MISMATCH' : 'UNCERTAIN');
   report.product_identification = { docs_json: productIdDocs, vision_B: visionIdentity, combined: productIdentity };
 
   const decision = decidePrice({
-    extractedAtDetection: B.value, extractedLatest: C?.value, productIdentity, history: stats, vision: v,
-    retailerAllowsMissingPriceWhenOOS: retailerConfig(ctx.anomaly.retailer).allowMissingPriceWhenOOS,
+    extractedAtDetection: hubValue, extractedSource: 'hub_evidence', screenshot: { url: shotB0 ?? null, ts: anchor, dateMatches: true }, extractedLatest: C?.value, productIdentity, history: stats, vision: v,
+    retailer: ctx.anomaly.retailer, attribute: 'extract.price', currency: retailerConfig(ctx.anomaly.retailer).currency,
   });
   report.decision = decision;
   report.engineer_label = ctx.engineer_sample_label ?? { anomaly_level_review_status: ctx.anomaly.review_status };

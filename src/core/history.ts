@@ -15,6 +15,7 @@ export interface HistoryRow {
   store_no: string | null;
   variant: string | null;
   inserted_at?: string | null; // _insertTimestamp — version of this crawl's extraction
+  attr_value?: string | null;  // the anomaly attribute's value for this crawl, when the query selected one
 }
 
 export interface HistoryPoint extends HistoryRow {
@@ -66,11 +67,11 @@ export interface HistoryStats {
   notes: string[];
 }
 
-export function toPoints(rows: HistoryRow[], asOf?: string): HistoryPoint[] {
+export function toPoints(rows: HistoryRow[], asOf?: string, currency: string | null = null, decimal: ',' | '.' | null = null): HistoryPoint[] {
   return (collapseVersions(rows, asOf) as (HistoryRow & { _versions: number; _latest: HistoryRow })[])
     .map(({ _versions, _latest, ...r }) => ({
       ...r,
-      price: normalizePrice(r.extract_price ?? null, 'EUR'),
+      price: normalizePrice(r.extract_price ?? null, currency, decimal),
       real_crawl: !r.is_imputed,
       versions: _versions,
       latest_version: _versions > 1 ? { inserted_at: _latest.inserted_at ?? null, extract_price: _latest.extract_price, out_of_stock: _latest.out_of_stock } : null,

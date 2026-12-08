@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { ClassBadge, ConfBadge, ErrorBox, day, rc } from '../components/ui';
 
-// Labelling queue: completed investigations that no engineer has reviewed yet (MVP target: 30–50 Media-Markt-DE price samples).
+// Labelling queue: completed investigations that no engineer has reviewed yet (MVP target: 30–50 price samples).
 export default function ReviewQueue() {
   const [todo, setTodo] = useState<any>(null);
   const [done, setDone] = useState<any>(null);
@@ -21,7 +21,7 @@ export default function ReviewQueue() {
       </div>
       <ErrorBox error={error} />
       <div className="card p-4">
-        <div className="flex items-center justify-between text-sm"><span>{reviewed} labelled · target 30–50</span><span className="text-slate-500">{todo?.total ?? 0} waiting</span></div>
+        <div className="flex items-center justify-between text-sm"><span>{reviewed} labelled · target 30–50 per retailer</span><span className="text-slate-500">{todo?.total ?? 0} waiting</span></div>
         <div className="mt-2 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-accent" style={{ width: `${Math.min(100, (reviewed / 30) * 100)}%` }} /></div>
       </div>
       <div className="card overflow-x-auto">

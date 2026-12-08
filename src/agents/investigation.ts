@@ -1,8 +1,9 @@
 // Anomaly Investigation Agent: loads the anomaly, the occurrence and one evidence sample from Anomaly Hub (read-only),
 // derives the GCS crawl reference from the screenshot URL and parses docs_json.
 import type { DocsJson, HubAnomaly, HubEvidence, SampleKey } from '../core/types.js';
-import { parseEvidence, screenshotUrlOf, type HubSource } from '../integrations/hub.js';
-import { crawlRefFromUrl, fetchDocsJson, type CrawlRef } from '../integrations/gcs.js';
+import { attributeSpec } from '../core/compare/values.js';
+import { parseEvidence, productNoHintOf, screenshotUrlOf, type HubSource } from '../integrations/hub.js';
+import { crawlRefFromUrl, fetchDocsJson, isHashId, type CrawlRef } from '../integrations/gcs.js';
 import { runAgent } from './envelope.js';
 
 export interface SampleContext {
@@ -16,12 +17,24 @@ export interface SampleContext {
   docs: Omit<DocsJson, 'extract' | 'parsed'> | null;
   docs_status: number | null;
   docs_extract_value: unknown;     // value in docs_json now (may be a later re-extraction)
+  docs_extract: Record<string, unknown> | null; // full docs_json extract block (availability etc.)
+  docs_feedback: Record<string, unknown> | null; // docs_json feedback block (avgRating, commentCount)
+  productNo: string | null;        // retailer product number used for history lookups
+  productNo_source: 'docs_metadata' | 'docs_extract' | 'evidence_url' | null;
   anchor: string;                  // crawl time of this sample
   checks: { productNo_metadata_vs_extract: boolean | null; docs_reextracted_after_crawl: boolean | null };
 }
 
+/** Value of an attribute path (extract.* or feedback.*) in docs_json; a missing key means the crawler stored nothing (null). */
+export function docsValue(d: { extract?: Record<string, unknown>; feedback?: Record<string, unknown> }, attribute: string): unknown {
+  const [block, ...rest] = attribute.split('.');
+  const src = block === 'feedback' ? d.feedback : block === 'extract' ? d.extract : undefined;
+  return src ? src[rest.join('.')] ?? null : null;
+}
+
 export const toUtc = (s: string) => new Date(/Z|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z').toISOString();
-export const normAttr = (a: string) => a.replace(/`/g, '');
+/** Hub attribute names may carry backticks or different casing (extract.priceperunit); map them to the registry's spelling. */
+export const normAttr = (a: string) => { const x = a.replace(/`/g, ''); return attributeSpec(x)?.attribute ?? x; };
 
 export function investigationAgent(hub: HubSource, key: SampleKey) {
   return runAgent('anomaly_investigation', key, async ({ notes }) => {
@@ -36,13 +49,19 @@ export function investigationAgent(hub: HubSource, key: SampleKey) {
 
     const shot = screenshotUrlOf(e);
     const crawl = shot ? crawlRefFromUrl(shot) : null;
-    if (!crawl) notes.push(`Screenshot URL not in the expected GCS layout: ${shot ?? 'none'}`);
+    const hint = productNoHintOf(e);
+    if (!crawl) notes.push(hint ? `Evidence has no crawl link; it carries product number ${hint}, so the crawl is located through history.` : `Evidence URL not in the expected GCS layout: ${shot ?? (e.url as string) ?? 'none'}`);
     const docsRes = crawl ? await fetchDocsJson(crawl.docsUrl) : null;
     const d = docsRes?.docs ?? null;
     if (crawl && !d) notes.push(`docs_json unavailable (HTTP ${docsRes?.status}).`);
     const attribute = normAttr(a.attribute);
-    const { extract, parsed, ...docs } = d ?? ({} as DocsJson);
-    const reextracted = d?.extractTimestamp && d?.gatherTimestamp ? d.extractTimestamp > d.gatherTimestamp : null;
+    const { extract, parsed, feedback, ...docs } = d ?? ({} as DocsJson);
+    // Extraction normally runs seconds after the crawl; only a gap of over an hour means a later re-extraction.
+    const reextracted = d?.extractTimestamp && d?.gatherTimestamp ? Date.parse(d.extractTimestamp) - Date.parse(d.gatherTimestamp) > 3_600_000 : null;
+    const meta = d?.productNo && !isHashId(d.productNo) ? d.productNo : null;
+    const productNo = meta ?? d?.extractProductNo ?? hint ?? null;
+    const productNo_source = meta ? 'docs_metadata' : d?.extractProductNo ? 'docs_extract' : hint ? 'evidence_url' : null;
+    if (d?.productNo && isHashId(d.productNo)) notes.push('docs_json metadata.productNo is a hash id; using extract.productNo for identity and history.');
     if (reextracted) notes.push('docs_json was re-extracted after the crawl; its values are not the detection-time values.');
 
     const ctx: SampleContext = {
@@ -55,10 +74,13 @@ export function investigationAgent(hub: HubSource, key: SampleKey) {
       crawl,
       docs: d ? docs : null,
       docs_status: docsRes?.status ?? null,
-      docs_extract_value: d ? (extract as Record<string, unknown>)[attribute.replace(/^extract\./, '')] ?? null : null,
+      docs_extract: d ? (extract as Record<string, unknown>) : null,
+      docs_feedback: d ? ((feedback ?? {}) as Record<string, unknown>) : null,
+      productNo, productNo_source,
+      docs_extract_value: d ? docsValue({ extract, feedback }, attribute) : null,
       anchor: d?.gatherTimestamp ? toUtc(d.gatherTimestamp) : crawl ? `${crawl.date}T23:59:59.000Z` : toUtc(occ.occurred_at),
-      checks: { productNo_metadata_vs_extract: d ? d.productNo === d.extractProductNo : null, docs_reextracted_after_crawl: reextracted },
+      checks: { productNo_metadata_vs_extract: d && d.productNo && d.extractProductNo && !isHashId(d.productNo) ? d.productNo === d.extractProductNo : null, docs_reextracted_after_crawl: reextracted },
     };
-    return { status: d ? 'OK' : 'PARTIAL', data: ctx };
+    return { status: d || productNo ? 'OK' : 'PARTIAL', data: ctx };
   });
 }

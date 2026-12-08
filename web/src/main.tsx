@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom';
@@ -18,7 +19,7 @@ function Shell() {
           <div className="flex items-center gap-2 text-white">
             <span className="h-2.5 w-2.5 rounded-full bg-accent" />
             <span className="font-semibold">Anomaly investigator</span>
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/80">MVP · Media-Markt-DE · price · read-only</span>
+            <ModeBadge />
           </div>
           <nav className="flex gap-1">
             <NavLink to="/" end className={link}>Dashboard</NavLink>
@@ -45,3 +46,10 @@ function Shell() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><Shell /></BrowserRouter></StrictMode>);
+
+function ModeBadge() {
+  const [meta, setMeta] = React.useState<{ m: string; v: string } | null>(null);
+  React.useEffect(() => { fetch('/api/meta').then((r) => r.json()).then((d) => setMeta({ m: d.hub_action_mode, v: d.pipeline_version })).catch(() => setMeta(null)); }, []);
+  const m = meta?.m ?? null;
+  return <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/80">{meta?.v ?? '…'} · Hub {m ? m.toLowerCase() : '…'}{m === 'SHADOW' ? ' (no writes)' : ''}</span>;
+}

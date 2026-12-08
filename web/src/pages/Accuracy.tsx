@@ -33,9 +33,16 @@ export default function Accuracy({ engineer }: { engineer: string }) {
       <div className="grid gap-6 md:grid-cols-2">
         <Breakdown title="By retailer" rows={acc?.by_retailer} />
         <Breakdown title="By attribute" rows={acc?.by_attribute} />
+        <Breakdown title="By evidence path (vision vs archived page)" rows={acc?.by_evidence_path} />
+        <Breakdown title="By evidence score" rows={acc?.by_confidence} />
         <div className="card p-5"><h2 className="mb-2 text-base">Most common incorrect classifications</h2>
           {acc?.most_common_incorrect?.length ? <ul className="space-y-1 text-sm">{acc.most_common_incorrect.map((x: any) => <li key={x.pair} className="flex justify-between"><span>{x.pair.split(' → ').map(rc).join(' → ')}</span><b>{x.count}</b></li>)}</ul> : <p className="text-sm text-slate-500">None yet.</p>}
         </div>
+      {acc?.incorrect_false_positives?.length > 0 && (
+        <div className="card p-5"><h2 className="text-base text-rose-700">Incorrect false positives (AI said false, engineer said true)</h2>
+          <table className="data mt-2"><thead><tr><th>Sample</th><th>Retailer</th><th>AI root cause</th><th>Hub action</th></tr></thead>
+            <tbody>{acc.incorrect_false_positives.map((r: any) => <tr key={r.sample_key}><td className="font-mono text-xs">{r.sample_key}</td><td>{r.retailer}</td><td>{r.ai_root_cause}</td><td>{r.hub_action_status ?? '—'}</td></tr>)}</tbody></table>
+        </div>)}
         <div className="card p-5"><h2 className="mb-2 text-base">Root causes missed by AI</h2>
           {acc?.root_causes_missed?.length ? <ul className="space-y-1 text-sm">{acc.root_causes_missed.map((x: any) => <li key={x.root_cause} className="flex justify-between"><span>{rc(x.root_cause)}</span><b>{x.count}</b></li>)}</ul> : <p className="text-sm text-slate-500">None yet.</p>}
         </div>

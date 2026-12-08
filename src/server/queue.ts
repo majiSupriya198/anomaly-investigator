@@ -4,6 +4,7 @@ import type { SampleKey } from '../core/types.js';
 import { sampleKeyString } from '../core/types.js';
 import { investigate, PIPELINE_VERSION, type PipelineDeps, type InvestigationOutcome } from '../agents/pipeline.js';
 import { j, now, type Db } from './db.js';
+import { prepareAction } from './hubActions.js';
 
 export const MAX_ATTEMPTS = 3;
 
@@ -26,12 +27,13 @@ function persist(db: Db, id: number, attempt: number, o: InvestigationOutcome) {
   const c = o.context, d = o.decision;
   const label = c?.engineer_sample_label;
   db.prepare(`UPDATE investigations SET retailer=?, country=?, attribute=?, issue_type=?, product_no=?, product_name=?, product_url=?, detected_at=?, current_value=?,
-    classification=?, root_cause=?, confidence=?, rule_id=?, hub_review_status=?, hub_sample_label=?, vision_provider=?, outcome_json=?, updated_at=? WHERE id=?`).run(
+    classification=?, root_cause=?, confidence=?, rule_id=?, confidence_score=?, eligibility=?, stage=?, hub_review_status=?, hub_sample_label=?, vision_provider=?, outcome_json=?, updated_at=? WHERE id=?`).run(
     c?.anomaly.retailer ?? null, c?.docs?.country ?? null, c?.attribute ?? null, c?.anomaly.issue_type ?? null,
-    c?.docs?.productNo ?? null, c?.docs?.name ?? null, c?.docs?.productUrl ?? null,
-    o.history?.screenshots.B.ts ?? c?.anchor ?? null,
-    (o.history?.screenshots.C?.value != null ? String(o.history.screenshots.C.value) : c?.evidence.attribute_value != null ? String(c.evidence.attribute_value) : null)?.slice(0, 120) ?? null,
-    d?.classification ?? null, d?.root_cause ?? null, d?.confidence ?? null, d?.rule_id ?? null,
+    c?.productNo ?? c?.docs?.productNo ?? null, c?.docs?.name ?? null, c?.docs?.productUrl ?? null,
+    o.anomaly_date?.ts ?? c?.anchor ?? null,
+    // The value the crawler stored for the anomaly-date crawl (the one compared with the screenshot).
+    (o.anomaly_date && o.anomaly_date.extracted.value != null ? String(o.anomaly_date.extracted.value) : null)?.slice(0, 120) ?? null,
+    d?.classification ?? null, d?.root_cause ?? null, d?.confidence ?? null, d?.rule_id ?? null, d?.confidence_score ?? null, d?.eligibility ?? null, d ? o.stage : null,
     c?.anomaly.review_status ?? null, label == null ? null : typeof label === 'string' ? label : JSON.stringify(label),
     o.screenshots?.provider ?? null, j({ ...o, runs: undefined }), now(), id);
 }
@@ -66,7 +68,7 @@ export class Worker {
   async runOne(id: number, key: SampleKey, attempt: number, run = attempt) {
     const t0 = Date.now();
     let o: InvestigationOutcome;
-    try { o = await investigate(this.deps, key); } catch (e) { o = { status: 'FAILED', context: null, history: null, screenshots: null, product: null, decision: null, runs: [], error: (e as Error).message }; }
+    try { o = await investigate(this.deps, key); } catch (e) { o = { status: 'FAILED', context: null, history: null, screenshots: null, product: null, decision: null, anomaly_date: null, dom: null, stage: 1, reinvestigation: null, runs: [], error: (e as Error).message }; }
     persist(this.db, id, run, o);
     // Any failed agent (Hub/Databricks/GCS/vision transient errors) → retry; a decision is never made on a failed agent.
     const failed = o.runs.filter((r) => r.status === 'FAILED');
@@ -86,6 +88,10 @@ export class Worker {
       return;
     }
     this.db.prepare(`UPDATE investigations SET status=?, last_error=NULL, updated_at=? WHERE id=?`).run(o.status, now(), id);
+    if (o.status === 'COMPLETED') {
+      try { prepareAction(this.db, { id, sample_key: sampleKeyString(key), anomaly_id: key.anomalyId, occurrence_id: key.occurrenceId, evidence_index: key.evidenceIndex }, o.decision); }
+      catch (e) { this.log.error(`[hub-action] #${id} could not prepare action: ${(e as Error).message}`); }
+    }
     this.log.info(`[queue] #${id} ${o.status} ${o.decision ? `${o.decision.classification}/${o.decision.root_cause}/${o.decision.confidence}` : ''} in ${Date.now() - t0} ms`);
   }
 }

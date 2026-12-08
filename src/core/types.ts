@@ -13,7 +13,9 @@ export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW';
 export type RootCause =
   | 'EXTRACTION_FAILURE' | 'INCORRECT_EXTRACTION' | 'VALUE_MISSING' | 'LEGITIMATE_VALUE_CHANGE'
   | 'WEBSITE_LOADING_ISSUE' | 'LAZY_LOADING_ISSUE' | 'WEBSITE_ERROR' | 'LAYOUT_CHANGE'
-  | 'PRODUCT_MISMATCH' | 'HISTORICAL_DATA_ISSUE' | 'UNKNOWN';
+  | 'PRODUCT_MISMATCH' | 'HISTORICAL_DATA_ISSUE' | 'LEGITIMATE_WEBSITE_STATE_CHANGE' | 'EXTRACTION_CORRECT' | 'UNKNOWN';
+// EXTRACTION_CORRECT (compare-v3): the extracted value matches the anomaly-date screenshot; the detector flagged a correct value.
+// VALUE_MISSING is kept for stored price-v1 results; price-v2 reports LEGITIMATE_WEBSITE_STATE_CHANGE with a detail (e.g. OUT_OF_STOCK).
 
 export type AgentStatus = 'OK' | 'PARTIAL' | 'INCONCLUSIVE' | 'FAILED';
 
@@ -94,4 +96,5 @@ export interface DocsJson {
   brand?: string;
   extract: Record<string, unknown>;
   parsed: Record<string, unknown>;
+  feedback?: Record<string, unknown>;
 }

@@ -39,6 +39,10 @@ export function accuracyReport(feedback: FeedbackRow[], completed: { classificat
     completed: completed.length,
     by_retailer: group(feedback, (r) => r.retailer ?? '—'),
     by_attribute: group(feedback, (r) => r.attribute ?? '—'),
+    by_evidence_path: group(feedback, (r) => String((r as any).evidence_path ?? 'unknown')),   // VISION vs ARCHIVE: where screenshot analysis is missing or struggles
+    by_confidence: group(feedback, (r) => { const n = (r as any).ai_confidence_score; return n == null ? 'unscored' : n >= 90 ? '90-100' : n >= 80 ? '80-89' : n >= 60 ? '60-79' : '<60'; }),
+    // The costliest error: AI said false positive, engineer says true anomaly. Includes whether it reached the Hub.
+    incorrect_false_positives: aiFalse.filter((r) => r.engineer_classification === 'TRUE_ANOMALY').map((r) => ({ sample_key: (r as any).sample_key, retailer: r.retailer, ai_root_cause: r.ai_root_cause, hub_action_status: (r as any).hub_action_status ?? null })),
     most_common_incorrect: [...confusion].map(([pair, count]) => ({ pair, count })).sort((a, b) => b.count - a.count).slice(0, 10),
     root_causes_missed: [...missed].map(([root_cause, count]) => ({ root_cause, count })).sort((a, b) => b.count - a.count).slice(0, 10),
   };
