@@ -72,7 +72,7 @@ export default function Accuracy({ engineer }: { engineer: string }) {
           <thead><tr><th>Sample</th><th>AI</th><th>Engineer</th><th>AI root cause</th><th>Confirmed root cause</th><th>Reason</th><th>By</th><th>When</th></tr></thead>
           <tbody>{acc?.recent?.map((f: any) => (
             <tr key={f.id} className={f.agrees ? '' : 'bg-rose-50/40'}>
-              <td><Link className="text-brand hover:underline" to={`/i/${f.investigation_id}`}>#{f.investigation_id}</Link></td>
+              <td><Link className="text-brand hover:underline" to={`/i/${f.investigation_id}`}>#{f.serial_no ?? f.investigation_id}</Link></td>
               <td><ClassBadge value={f.ai_classification} /></td><td><ClassBadge value={f.engineer_classification} /></td>
               <td className="text-xs">{rc(f.ai_root_cause)}</td><td className="text-xs">{rc(f.engineer_root_cause)}</td>
               <td className="max-w-sm text-xs">{f.reason ?? '—'}</td><td className="text-xs">{f.engineer}</td><td className="text-xs">{f.created_at.slice(0, 16).replace('T', ' ')}</td>

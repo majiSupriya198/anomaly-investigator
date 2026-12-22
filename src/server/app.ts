@@ -132,10 +132,13 @@ export function createApp(deps: AppDeps) {
           for (const i of idxs) {
             const it: ResolvedItem = { key: { anomalyId, occurrenceId: occ.id, evidenceIndex: i }, retailer: a.retailer, attribute: normAttr(a.attribute), issue_type: a.issue_type ?? null, evidence: ev[i]!, line: t.line };
             // Checked here, before anything is queued: no screenshot on an app / 3P / API retailer means nothing to compare.
-            if (channel !== 'WEB' && !screenshotImageUrlOf(ev[i]!)) { notWeb.push({ ...it, channel }); row.samples_not_web = (row.samples_not_web ?? 0) + 1; }
+            // No screenshot = not a web retailer, whatever the retailer is called (e.g. Albertsons-US evidence holds only a
+            // product number). Checked here, before anything is queued: there is nothing to compare the value with.
+            if (!screenshotImageUrlOf(ev[i]!)) { notWeb.push({ ...it, channel }); row.samples_not_web = (row.samples_not_web ?? 0) + 1; }
             else { items.push(it); row.samples_planned++; }
           }
           if (channel !== 'WEB') row.channel = channel;
+          if (row.samples_not_web && !row.samples_planned) row.not_web = true; // every sample of this anomaly is ignored
         }
       } catch (e) { row.error = /404/.test((e as Error).message) ? 'not found in Anomaly Hub' : (e as Error).message.slice(0, 200); }
     });
@@ -216,7 +219,7 @@ export function createApp(deps: AppDeps) {
     if (a?.skipped) throw new HttpError(422, `Not queued: ${a.skipped}.`); // price on detail pages only
     if (a?.error) throw new HttpError(404, a.error);
     const skippedIds = recordNotWeb(r.notWeb);
-    if (!r.items.length && skippedIds.length) return res.status(200).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: 0, ids: [], not_web_retailer: skippedIds.length, note: `Not queued: ${a?.channel} retailer samples have no screenshot (status "not web retailer").` });
+    if (!r.items.length && skippedIds.length) return res.status(200).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: 0, ids: [], not_web_retailer: skippedIds.length, note: 'Not queued: the samples have no screenshot, so they are recorded as "Not a Web Retailer" and not investigated.' });
     const ids = queueWithPrefetch(r.items, req.body?.force === true);
     res.status(202).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: ids.length, ids, not_web_retailer: skippedIds.length, note: 'Queued; samples start as soon as the history prefetch of their retailer and attribute is done.' });
   }));
@@ -481,7 +484,7 @@ export function createApp(deps: AppDeps) {
     const fb = db.prepare(`SELECT fb.* FROM feedback fb JOIN (SELECT investigation_id, MAX(id) mid FROM feedback GROUP BY investigation_id) l ON l.mid = fb.id
       JOIN investigations ON investigations.id = fb.investigation_id ${f.sql} ORDER BY fb.id DESC`).all(...f.args) as unknown as (FeedbackRow & Record<string, unknown>)[];
     const completed = db.prepare(`SELECT classification FROM investigations ${f.sql ? f.sql + ' AND ' : 'WHERE '} status='COMPLETED'`).all(...f.args) as any[];
-    res.json({ ...accuracyReport(fb, completed), recent: fb.slice(0, 50).map((x) => ({ ...x, screenshot_refs_json: undefined, historical_evidence_json: undefined })) });
+    res.json({ ...accuracyReport(fb, completed), recent: fb.slice(0, 50).map((x) => ({ ...x, serial_no: (db.prepare('SELECT serial_no FROM upload_items WHERE investigation_id = ? ORDER BY upload_id DESC LIMIT 1').get((x as any).investigation_id) as any)?.serial_no ?? null, screenshot_refs_json: undefined, historical_evidence_json: undefined })) });
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));

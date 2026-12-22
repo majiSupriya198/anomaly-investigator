@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, getEngineer, qs } from '../api';
-import { ClassBadge, ConfBadge, ErrorBox, Kpi, StatusPill, day, rc } from '../components/ui';
+import { ClassBadge, ConfBadge, ErrorBox, Kpi, StatusPill, day, rc, sampleNo } from '../components/ui';
 
 type Summary = any;
 const EMPTY = { retailer: '', country: '', attribute: '', classification: '', root_cause: '', confidence: '', detected_from: '', detected_to: '', upload_id: '' };
@@ -111,12 +111,14 @@ export default function Dashboard() {
         </div>
         <div className="overflow-x-auto">
           <table className="data">
-            <thead><tr><th title="Serial number within the upload (file order)">S.No.</th><th>ID</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
+            <thead><tr><th title="Serial number within the upload, in file order">ID</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
             <tbody>
               {list.items.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="tabular-nums" title={r.upload_id ? `Upload #${r.upload_id}` : 'Not from an upload'}>{r.serial_no ?? '—'}</td>
-                  <td><Link className="font-medium text-brand hover:underline" to={`/i/${r.id}`}>{r.id}</Link></td>
+                  <td className="tabular-nums">
+                    <Link className="font-medium text-brand hover:underline" to={`/i/${r.id}`} title={r.upload_id ? `Sample ${sampleNo(r)} of upload #${r.upload_id}` : 'Not from an upload'}>{sampleNo(r)}</Link>
+                    {!f.upload_id && r.upload_id && <div className="text-[11px] text-slate-400">upload #{r.upload_id}</div>}
+                  </td>
                   <td className="max-w-xs"><div className="truncate font-medium">{r.product_name ?? '—'}</div><div className="text-xs text-slate-500">{r.product_no ?? r.sample_key}</div></td>
                   <td>{r.retailer ?? '—'}</td><td className="font-mono text-xs">{r.attribute ?? '—'}</td><td>{day(r.detected_at)}</td>
                   <td className="font-mono text-xs">{r.current_value ?? 'NULL'}</td>
@@ -166,11 +168,11 @@ function UploadPanel({ onQueued }: { onQueued: () => void }) {
     setBusy(true); setError(null);
     try {
       const r = await api<any>('/api/uploads', { method: 'POST', json: { filename: file.name, content: file.content, uploaded_by: getEngineer(), force: rerun, ...opts() } });
-      setMsg(`Upload #${r.id}: queued ${r.samples} samples${r.not_web_retailer ? `; ${r.not_web_retailer} app/3P/API samples without a screenshot recorded as "Not a Web Retailer" (not queued)` : ''}${r.skipped.length ? `, ${r.skipped.length} anomalies skipped` : ''}. History is fetched per retailer and attribute; each group starts as soon as its history is ready.`);
+      setMsg(`Upload #${r.id}: queued ${r.samples} samples${r.not_web_retailer ? `; ${r.not_web_retailer} samples without a screenshot ignored as "Not a Web Retailer"` : ''}${r.skipped.length ? `, ${r.skipped.length} anomalies skipped` : ''}. History is fetched per retailer and attribute; each group starts as soon as its history is ready.`);
       setPreview(null); setFile(null); setTimeout(onQueued, 1500);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const ok = preview?.anomalies.filter((a: any) => !a.skipped && !a.error) ?? [];
+  const ok = preview?.anomalies.filter((a: any) => !a.skipped && !a.error && a.samples_planned > 0) ?? [];
   const over = preview && preview.samples > preview.max_samples;
 
   return (
@@ -203,17 +205,19 @@ function UploadPanel({ onQueued }: { onQueued: () => void }) {
       {preview && (
         <div className="space-y-2">
           {preview.file?.has_metadata && <p className="text-xs text-slate-500">File: {preview.file.anomalies} anomalies across {preview.file.retailers} retailers · {preview.file.attribute.slice(0, 4).map((x: any) => `${x.value.replace('extract.', '')} ${x.n}`).join(', ')}{preview.file.attribute.length > 4 ? ', …' : ''} · {preview.file.page_type.map((x: any) => `${x.value} ${x.n}`).join(', ')}. <b>{preview.selected} match the filters.</b></p>}
-          <p className="text-sm">{preview.rows} rows · {preview.anomalies.length} anomalies · <b>{preview.samples} samples</b> to investigate{preview.not_web_retailer ? <span className="text-violet-800"> · {preview.not_web_retailer} app/3P/API samples have no screenshot and will be recorded as "Not a Web Retailer" without being investigated</span> : null}{over && <span className="text-rose-700"> (over the {preview.max_samples} limit: set samples per anomaly)</span>}</p>
+          <p className="text-sm">{preview.rows} rows · {preview.anomalies.length} anomalies · <b>{preview.samples} samples</b> to investigate{preview.not_web_retailer ? <span className="text-violet-800"> · <b>{preview.not_web_retailer} samples have no screenshot</b> ({[...new Set(preview.anomalies.filter((a: any) => a.samples_not_web).map((a: any) => a.retailer))].join(', ')}): not a web retailer, so they are ignored and only listed in the report</span> : null}{over && <span className="text-rose-700"> (over the {preview.max_samples} limit: set samples per anomaly)</span>}</p>
           {preview.warnings.length > 0 && <details className="text-xs text-amber-800"><summary className="cursor-pointer">{preview.warnings.length} warnings</summary><ul className="mt-1 list-disc pl-4">{preview.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></details>}
           <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
             <table className="data">
               <thead className="sticky top-0"><tr><th>Line</th><th>Anomaly</th><th>Retailer</th><th>Attribute</th><th>Issue</th><th>Hub review</th><th>Samples</th><th>Status</th></tr></thead>
               <tbody>{preview.anomalies.map((a: any) => (
-                <tr key={a.anomalyId} className={a.error ? 'bg-rose-50/50' : a.skipped ? 'text-slate-400' : ''}>
+                <tr key={a.anomalyId} className={a.error ? 'bg-rose-50/50' : a.skipped ? 'text-slate-400' : a.not_web ? 'bg-violet-50/60' : ''}>
                   <td className="text-xs">{a.lines.join(', ')}</td><td className="font-mono text-xs">{a.anomalyId.slice(0, 8)}</td>
                   <td>{a.retailer ?? '—'}</td><td className="font-mono text-xs">{a.attribute ?? '—'}</td><td className="text-xs">{a.issue_type ?? '—'}</td>
                   <td className="text-xs">{a.review_status ?? '—'}</td><td>{a.samples_planned}{a.samples_available != null && a.samples_available !== a.samples_planned ? <span className="text-xs text-slate-500"> / {a.samples_available}</span> : ''}{a.samples_not_web ? <div className="text-[11px] text-violet-800">{a.samples_not_web} not a web retailer</div> : null}</td>
-                  <td className="text-xs">{a.error ? <span className="text-rose-700">{a.error}</span> : a.skipped ? a.skipped : 'ready'}</td>
+                  <td className="text-xs">{a.error ? <span className="text-rose-700">{a.error}</span> : a.skipped ? a.skipped
+                    : a.not_web ? <span className="font-medium text-violet-800">Not a web retailer: its samples have no screenshot, so it is ignored (not investigated)</span>
+                    : a.samples_not_web ? <span>ready · <span className="text-violet-800">{a.samples_not_web} samples without a screenshot ignored</span></span> : 'ready'}</td>
                 </tr>))}</tbody>
             </table>
           </div>

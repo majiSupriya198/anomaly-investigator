@@ -38,7 +38,7 @@ export function tagSample(db: Db, id: number, m: SampleMeta) {
  */
 export function recordNotWebRetailer(db: Db, key: SampleKey, m: SampleMeta & { channel: string; evidence: unknown }): { id: number; created: boolean } {
   const sk = sampleKeyString(key);
-  const outcome = j({ status: NOT_WEB_RETAILER, skipped: { reason: `${m.channel} retailer sample without a screenshot URL, so it was not investigated`, channel: m.channel, evidence: m.evidence } });
+  const outcome = j({ status: NOT_WEB_RETAILER, skipped: { reason: m.channel === 'WEB' ? 'No screenshot URL in the Anomaly Hub evidence (only a product number), so the sample was not investigated' : `${m.channel} retailer sample without a screenshot URL, so it was not investigated`, channel: m.channel, evidence: m.evidence } });
   const existing = db.prepare('SELECT id, status FROM investigations WHERE sample_key = ? AND pipeline_version = ?').get(sk, PIPELINE_VERSION) as { id: number; status: string } | undefined;
   if (existing) {
     if (['QUEUED', 'FAILED'].includes(existing.status))

@@ -29,6 +29,7 @@ const ANOM: Record<string, { retailer: string; issue_type: string; ev: object[] 
   [id(1)]: { retailer: 'Media-Markt-DE', issue_type: 'non-null-issues', ev: [{ url: shot, attribute_value: '795€' }, { url: shot, attribute_value: '799€' }] },
   [id(2)]: { retailer: 'Tesco-APP-UK', issue_type: 'null-issues', ev: [{ url: 'B08LNRTZCV', detected_via: 'none', attribute_value: null }, { url: shot, attribute_value: '2.50' }] },
   [id(3)]: { retailer: 'Amazon-3P-US', issue_type: 'non-null-issues', ev: [{ url: '', attribute_value: '=HYPERLINK("x")' }] },
+  [id(5)]: { retailer: 'Albertsons-US', issue_type: 'null-issues', ev: [{ url: '108100452', detected_via: 'none', attribute_value: null }, { url: '970107876', detected_via: 'none', attribute_value: null }] },
   [id(4)]: { retailer: 'Walmart-API-US', issue_type: 'null-issues', ev: [{ url: 'B0D818DFSP', attribute_value: null }, { gather_archive_url: 'https://x/a.html', attribute_value: null }] },
 };
 const occ = (a: string) => `${a.slice(0, -2)}aa`;
@@ -99,6 +100,24 @@ describe('scenario 1: non-web retailer samples', () => {
   });
 });
 
+describe('scenario 1b: web retailer without screenshots (e.g. Albertsons-US)', () => {
+  it('is not a web retailer either: ignored at upload, flagged in the preview, kept for the report', async () => {
+    const { app, db } = setup();
+    const content = `anomaly_id\n${id(5)}\n${id(1)}\n`;
+    const p = await request(app).post('/api/uploads/preview').send({ filename: 'a.csv', content, filter_attribute: 'all' });
+    expect(p.body).toMatchObject({ samples: 2, not_web_retailer: 2 });
+    const alb = p.body.anomalies.find((x: any) => x.retailer === 'Albertsons-US');
+    expect(alb).toMatchObject({ samples_planned: 0, samples_not_web: 2, not_web: true });
+    expect(alb.channel).toBeUndefined();                                       // a web retailer by name
+    const r = await request(app).post('/api/uploads').send({ filename: 'a.csv', content, uploaded_by: 'eng1', filter_attribute: 'all' });
+    expect(r.body).toMatchObject({ samples: 2, not_web_retailer: 2 });
+    const rows = db.prepare(`SELECT status, retailer, product_no, json_extract(outcome_json, '$.skipped.reason') reason FROM investigations WHERE retailer = 'Albertsons-US'`).all() as any[];
+    expect(rows).toHaveLength(2);
+    rows.forEach((x) => { expect(x.status).toBe('NOT_WEB_RETAILER'); expect(x.reason).toMatch(/No screenshot URL/); });
+    expect(rows.map((x) => x.product_no).sort()).toEqual(['108100452', '970107876']);
+  });
+});
+
 describe('scenario 2: serial numbers', () => {
   it('numbers each upload 1..N in file order and restarts after every clear', async () => {
     const { app, db } = setup();
@@ -159,10 +178,11 @@ describe('scenario 4: report', () => {
     expect(res.headers['content-type']).toMatch(/text\/csv/);
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="investigation-report-upload-\d+-\d+\.csv"/);
     const [head, ...body] = csvRows(res.text);
-    expect(head!.slice(0, 11)).toEqual(['Serial No', 'Upload', 'Investigation ID', 'Product Number', 'Product Name', 'Product URL', 'Retailer', 'Country', 'Attribute', 'Issue Type', 'Investigation Status']);
+    expect(head!.slice(0, 10)).toEqual(['ID', 'Upload', 'Product Number', 'Product Name', 'Product URL', 'Retailer', 'Country', 'Attribute', 'Issue Type', 'Investigation Status']);
     expect(body).toHaveLength(7);
     const col = (n: string) => head!.indexOf(n);
-    expect(body.map((r) => r[col('Serial No')])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(body.map((r) => r[col('ID')])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(head).toContain('Internal ID');
     const notWeb = body.filter((r) => r[col('Investigation Status')] === 'Not a Web Retailer');
     expect(notWeb).toHaveLength(4);
     notWeb.forEach((r) => { expect(r[col('Classification')]).toBe(''); expect(r[col('Details')]).toMatch(/without a screenshot URL/); });

@@ -16,9 +16,8 @@ function screenshotOf(r: any, o: any): string {
 }
 
 export const REPORT_COLUMNS: [string, (r: any, o: any) => unknown][] = [
-  ['Serial No', (r) => r.serial_no],
+  ['ID', (r) => r.serial_no ?? r.id],  // serial number within the upload, as shown in the app
   ['Upload', (r) => (r.upload_id ? `#${r.upload_id}${r.upload_filename ? ` ${r.upload_filename}` : ''}` : '')],
-  ['Investigation ID', (r) => r.id],
   ['Product Number', (r, o) => r.product_no ?? o?.context?.productNo ?? ''],
   ['Product Name', (r) => r.product_name],
   ['Product URL', (r) => r.product_url],
@@ -46,6 +45,7 @@ export const REPORT_COLUMNS: [string, (r: any, o: any) => unknown][] = [
   ['Occurrence ID', (r) => r.occurrence_id],
   ['Sample Index', (r) => r.evidence_index],
   ['Pipeline Version', (r) => r.pipeline_version],
+  ['Internal ID', (r) => r.id],       // database id, used in the app's page links (/i/<id>)
   ['Updated At', (r) => r.updated_at],
 ];
 

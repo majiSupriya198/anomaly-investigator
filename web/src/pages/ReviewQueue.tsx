@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { ClassBadge, ConfBadge, ErrorBox, day, na, rc } from '../components/ui';
+import { ClassBadge, ConfBadge, ErrorBox, day, na, rc, sampleNo } from '../components/ui';
 
-type SortKey = 'serial_no' | 'id' | 'retailer' | 'attribute' | 'issue_type' | 'detected_at' | 'classification';
+type SortKey = 'serial_no' | 'retailer' | 'attribute' | 'issue_type' | 'detected_at' | 'classification';
 const NONE = '__none__';
 
 // Labelling queue: completed investigations that no engineer has reviewed yet (MVP target: 30–50 price samples).
@@ -19,6 +19,7 @@ export default function ReviewQueue() {
   }, []);
   const reviewed = done?.total ?? 0;
   const items: any[] = todo?.items ?? [];
+  const uploads = new Set(items.map((r) => r.upload_id).filter(Boolean)).size;
 
   // Filter options come from the rows themselves; missing values are offered as "N/A".
   const options = (k: 'retailer' | 'attribute' | 'issue_type') =>
@@ -26,6 +27,9 @@ export default function ReviewQueue() {
   const rows = useMemo(() => {
     const match = (r: any, k: keyof typeof filter) => !filter[k] || (filter[k] === NONE ? r[k] == null || r[k] === '' : r[k] === filter[k]);
     return items.filter((r) => match(r, 'retailer') && match(r, 'attribute') && match(r, 'issue_type')).sort((a, b) => {
+      const key = (r: any) => (sort.key === 'serial_no' ? [r.upload_id ?? -1, sampleNo(r)] : null);
+      const ka = key(a), kb = key(b);
+      if (ka && kb) return ((kb[0]! - ka[0]!) || (ka[1]! - kb[1]!) * sort.dir) || b.id - a.id; // newest upload first, then 1..N
       const x = a[sort.key], y = b[sort.key];
       if (x == null && y == null) return b.id - a.id;
       if (x == null) return 1;   // missing values last, whatever the direction
@@ -71,15 +75,16 @@ export default function ReviewQueue() {
         <div className="overflow-x-auto">
           <table className="data">
             <thead><tr>
-              {th('serial_no', 'S.No.', 'Serial number within the upload (file order)')}{th('id', 'ID')}<th>Product</th>
+              {th('serial_no', 'ID', 'Serial number within the upload, in file order')}<th>Product</th>
               {th('retailer', 'Retailer')}{th('attribute', 'Attribute')}{th('issue_type', 'Issue type')}
               {th('detected_at', 'Detected')}<th>Value</th>{th('classification', 'AI classification')}<th>Root cause</th><th>Conf.</th><th>Hub review</th><th />
             </tr></thead>
             <tbody>
               {rows.map((r: any) => (
                 <tr key={r.id}>
-                  <td className="tabular-nums" title={r.upload_id ? `Upload #${r.upload_id}` : 'Not from an upload'}>{na(r.serial_no)}</td>
-                  <td>{r.id}</td>
+                  <td className="tabular-nums" title={r.upload_id ? `Sample ${sampleNo(r)} of upload #${r.upload_id}` : 'Not from an upload'}>
+                    {sampleNo(r)}{uploads > 1 && r.upload_id && <div className="text-[11px] text-slate-400">upload #{r.upload_id}</div>}
+                  </td>
                   <td><div className="font-medium">{r.product_name ?? '—'}</div><div className="text-xs text-slate-500">{r.product_no}</div></td>
                   <td className="whitespace-nowrap">{na(r.retailer)}</td>
                   <td className="font-mono text-xs">{na(r.attribute)}</td>

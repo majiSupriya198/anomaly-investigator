@@ -20,6 +20,8 @@ const ST: Record<string, string> = { QUEUED: 'bg-slate-100 text-slate-700', RUNN
   OK: 'bg-emerald-100 text-emerald-800', PARTIAL: 'bg-amber-100 text-amber-900', INCONCLUSIVE: 'bg-amber-100 text-amber-900' };
 const ST_LABEL: Record<string, string> = { NOT_WEB_RETAILER: 'not a web retailer' };
 export const StatusPill = ({ value }: { value: string }) => <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${ST[value] ?? 'bg-slate-100'}`}>{ST_LABEL[value] ?? value.replace(/_/g, ' ').toLowerCase()}</span>;
+/** The ID people see: the sample's serial number in its upload (1..N, file order); samples not from an upload keep their database id. */
+export const sampleNo = (r: { serial_no?: number | null; id: number }) => r.serial_no ?? r.id;
 /** Missing values in tables. */
 export const na = (v: unknown) => (v == null || v === '' ? 'N/A' : String(v));
 

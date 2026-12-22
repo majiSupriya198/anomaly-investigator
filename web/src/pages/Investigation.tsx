@@ -41,8 +41,8 @@ export default function Investigation({ engineer }: { engineer: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link to="/" className="text-xs text-brand hover:underline">← Dashboard</Link>
-          <h1 className="mt-1 text-2xl">Investigation #{inv.id} {inv.product_name ? `· ${inv.product_name}` : ''}</h1>
-          <p className="font-mono text-xs text-slate-500">{inv.serial_no != null && <span className="font-sans font-semibold text-slate-700">S.No. {inv.serial_no} (upload #{inv.upload_id}) · </span>}{inv.sample_key} · pipeline {inv.pipeline_version}</p>
+          <h1 className="mt-1 text-2xl">Investigation #{inv.serial_no ?? inv.id} {inv.product_name ? `· ${inv.product_name}` : ''}</h1>
+          <p className="font-mono text-xs text-slate-500">{inv.upload_id != null && <span className="font-sans font-semibold text-slate-700">Upload #{inv.upload_id} · </span>}{inv.sample_key} · pipeline {inv.pipeline_version}</p>
         </div>
         <div className="flex items-center gap-2">
           <StatusPill value={inv.status} />
