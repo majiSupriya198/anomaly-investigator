@@ -6,7 +6,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { HubSource } from '../integrations/hub.js';
-import { parseEvidence, screenshotUrlOf } from '../integrations/hub.js';
+import { parseEvidence, productNoHintOf, screenshotImageUrlOf, screenshotUrlOf } from '../integrations/hub.js';
 import { crawlRefFromUrl, fetchDocsJson } from '../integrations/gcs.js';
 import { minusDays } from '../core/sql/history.js';
 import { HISTORY_DAYS } from '../agents/history.js';
@@ -14,10 +14,12 @@ import type { HistoryRowSource } from '../agents/historySource.js';
 import { IN_SCOPE_ATTRIBUTES, IN_SCOPE_PAGE_TYPES, PIPELINE_VERSION } from '../agents/pipeline.js';
 import { normAttr } from '../agents/investigation.js';
 import { sampleKeyString, type Classification, type HubEvidence, type RootCause, type SampleKey } from '../core/types.js';
-import { enqueue, release } from './queue.js';
+import { enqueue, recordNotWebRetailer, release, tagSample } from './queue.js';
+import { NOT_WEB_RETAILER, retailerChannel, type RetailerChannel } from '../core/config/retailers.js';
 import { parseAnomalyFile, filterTargets, summarizeTargets, MAX_UPLOAD_BYTES, type UploadTarget } from './upload.js';
 import { accuracyReport, hubReviewToClass, type FeedbackRow } from './accuracy.js';
 import { j, now, type Db } from './db.js';
+import { reportCsv } from './report.js';
 
 export const CLASSIFICATIONS: Classification[] = ['TRUE_ANOMALY', 'FALSE_ANOMALY', 'NEEDS_MANUAL_REVIEW'];
 export const ROOT_CAUSES: RootCause[] = ['EXTRACTION_FAILURE', 'INCORRECT_EXTRACTION', 'VALUE_MISSING', 'LEGITIMATE_VALUE_CHANGE', 'WEBSITE_LOADING_ISSUE', 'LAZY_LOADING_ISSUE', 'WEBSITE_ERROR', 'LAYOUT_CHANGE', 'PRODUCT_MISMATCH', 'HISTORICAL_DATA_ISSUE', 'LEGITIMATE_WEBSITE_STATE_CHANGE', 'EXTRACTION_CORRECT', 'UNKNOWN'];
@@ -38,9 +40,13 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 export interface AppDeps { writer?: HubWriter; actionMode?: HubActionMode; db: Db; hub: HubSource; history: HistoryRowSource; today: () => string; worker?: { busy: number }; log?: Pick<Console, 'info' | 'warn' | 'error'> }
 
+/** Serial number and upload of a sample (its most recent upload, when it was uploaded more than once). */
+const SERIAL_COLS = `(SELECT ui.serial_no FROM upload_items ui WHERE ui.investigation_id = investigations.id ORDER BY ui.upload_id DESC LIMIT 1) AS serial_no,
+      (SELECT MAX(ui.upload_id) FROM upload_items ui WHERE ui.investigation_id = investigations.id) AS upload_id`;
+
 function filters(q: Record<string, unknown>) {
   const where: string[] = [], args: (string | number)[] = [];
-  const eq: Record<string, string> = { retailer: 'retailer', country: 'country', attribute: 'attribute', classification: 'classification', root_cause: 'root_cause', confidence: 'confidence', status: 'status', anomaly_id: 'anomaly_id' };
+  const eq: Record<string, string> = { retailer: 'retailer', country: 'country', attribute: 'attribute', classification: 'classification', root_cause: 'root_cause', confidence: 'confidence', status: 'status', anomaly_id: 'anomaly_id', issue_type: 'issue_type' };
   for (const [k, col] of Object.entries(eq)) if (typeof q[k] === 'string' && q[k]) { where.push(`investigations.${col} = ?`); args.push(q[k] as string); }
   if (typeof q.detected_from === 'string' && q.detected_from) { where.push('investigations.detected_at >= ?'); args.push(q.detected_from); }
   if (typeof q.detected_to === 'string' && q.detected_to) { where.push('investigations.detected_at <= ?'); args.push(q.detected_to + 'T23:59:59.999Z'); }
@@ -98,13 +104,15 @@ export function createApp(deps: AppDeps) {
   app.post('/api/investigations', investigateOne);
 
   // ---- Resolve anomaly targets (from the picker or an uploaded file) into sample keys, then queue them.
-  type Resolved = { anomalies: any[]; items: { key: SampleKey; retailer: string; attribute: string; evidence: HubEvidence }[] };
+  type ResolvedItem = { key: SampleKey; retailer: string; attribute: string; issue_type: string | null; evidence: HubEvidence; line: number };
+  /** items: samples to investigate. notWeb: app / 3P / API retailer samples without a screenshot, recorded but never queued. */
+  type Resolved = { anomalies: any[]; items: ResolvedItem[]; notWeb: (ResolvedItem & { channel: RetailerChannel })[] };
   async function resolveTargets(targets: UploadTarget[], opts: { samplesPerAnomaly?: number; includeOutOfScope?: boolean }): Promise<Resolved> {
     const byAnomaly = new Map<string, UploadTarget[]>();
     targets.forEach((t) => byAnomaly.set(t.anomalyId, [...(byAnomaly.get(t.anomalyId) ?? []), t]));
     if (!byAnomaly.size) throw new HttpError(422, 'no anomalies match the filters');
     if (byAnomaly.size > MAX_UPLOAD_ANOMALIES) throw new HttpError(422, `${byAnomaly.size} anomalies match; at most ${MAX_UPLOAD_ANOMALIES} per upload. Narrow the filters.`);
-    const anomalies: any[] = [], items: Resolved['items'] = [];
+    const anomalies: any[] = [], items: ResolvedItem[] = [], notWeb: Resolved['notWeb'] = [];
     await pool([...byAnomaly], 4, async ([anomalyId, ts]) => {
       const row: any = { anomalyId, lines: ts.map((t) => t.line), samples_planned: 0 };
       anomalies.push(row);
@@ -120,15 +128,30 @@ export function createApp(deps: AppDeps) {
           row.occurrence_id = occ.id; row.occurred_at = occ.occurred_at; row.samples_available = ev.length;
           const idxs = t.evidenceIndex !== undefined ? (t.evidenceIndex < ev.length ? [t.evidenceIndex] : []) : Array.from({ length: Math.min(ev.length, opts.samplesPerAnomaly ?? ev.length) }, (_, i) => i);
           if (t.evidenceIndex !== undefined && !idxs.length) row.error = `sample ${t.evidenceIndex} out of range (${ev.length} samples)`;
-          for (const i of idxs) items.push({ key: { anomalyId, occurrenceId: occ.id, evidenceIndex: i }, retailer: a.retailer, attribute: normAttr(a.attribute), evidence: ev[i] });
-          row.samples_planned += idxs.length;
+          const channel = retailerChannel(a.retailer);
+          for (const i of idxs) {
+            const it: ResolvedItem = { key: { anomalyId, occurrenceId: occ.id, evidenceIndex: i }, retailer: a.retailer, attribute: normAttr(a.attribute), issue_type: a.issue_type ?? null, evidence: ev[i]!, line: t.line };
+            // Checked here, before anything is queued: no screenshot on an app / 3P / API retailer means nothing to compare.
+            if (channel !== 'WEB' && !screenshotImageUrlOf(ev[i]!)) { notWeb.push({ ...it, channel }); row.samples_not_web = (row.samples_not_web ?? 0) + 1; }
+            else { items.push(it); row.samples_planned++; }
+          }
+          if (channel !== 'WEB') row.channel = channel;
         }
       } catch (e) { row.error = /404/.test((e as Error).message) ? 'not found in Anomaly Hub' : (e as Error).message.slice(0, 200); }
     });
     // de-duplicate samples requested twice
+    // Anomalies resolve in parallel; put samples back in file order (line, then occurrence and sample number) so serial
+    // numbers follow the file.
+    const order = (x: ResolvedItem, y: ResolvedItem) => x.line - y.line || x.key.occurrenceId.localeCompare(y.key.occurrenceId) || x.key.evidenceIndex - y.key.evidenceIndex;
     const seen = new Set<string>();
-    const unique = items.filter((it) => { const k = sampleKeyString(it.key); if (seen.has(k)) return false; seen.add(k); return true; });
-    return { anomalies: anomalies.sort((x, y) => x.lines[0] - y.lines[0]), items: unique };
+    const dedupe = <T extends ResolvedItem>(xs: T[]) => xs.sort(order).filter((it) => { const k = sampleKeyString(it.key); if (seen.has(k)) return false; seen.add(k); return true; });
+    return { anomalies: anomalies.sort((x, y) => x.lines[0] - y.lines[0]), items: dedupe(items), notWeb: dedupe(notWeb) };
+  }
+
+  /** Record app / 3P / API samples without a screenshot as NOT_WEB_RETAILER (never queued). Returns their ids in order. */
+  function recordNotWeb(xs: Resolved['notWeb']): number[] {
+    return xs.map((it) => recordNotWebRetailer(db, it.key, { retailer: it.retailer, attribute: it.attribute, issue_type: it.issue_type, channel: it.channel, evidence: it.evidence,
+      product_no: productNoHintOf(it.evidence) ?? null, current_value: it.evidence.attribute_value == null ? null : String(it.evidence.attribute_value).slice(0, 120) }).id);
   }
 
   /** Samples held for a history prefetch: investigation id → when it starts at the latest and what it waits for. */
@@ -142,7 +165,7 @@ export function createApp(deps: AppDeps) {
    */
   function queueWithPrefetch(items: Resolved['items'], force: boolean): number[] {
     const until = new Date(Date.now() + 15 * 60_000).toISOString();
-    const ids = items.map((it) => enqueue(db, it.key, { force, holdUntil: until }).id);
+    const ids = items.map((it) => { const id = enqueue(db, it.key, { force, holdUntil: until }).id; tagSample(db, id, { retailer: it.retailer, attribute: it.attribute, issue_type: it.issue_type }); return id; });
     // One scan per retailer and attribute: the attribute's own column is part of the query.
     const groups = new Map<string, { retailer: string; attribute: string; items: Resolved['items']; ids: number[] }>();
     items.forEach((it, i) => {
@@ -192,8 +215,10 @@ export function createApp(deps: AppDeps) {
     const a = r.anomalies[0];
     if (a?.skipped) throw new HttpError(422, `Not queued: ${a.skipped}.`); // price on detail pages only
     if (a?.error) throw new HttpError(404, a.error);
+    const skippedIds = recordNotWeb(r.notWeb);
+    if (!r.items.length && skippedIds.length) return res.status(200).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: 0, ids: [], not_web_retailer: skippedIds.length, note: `Not queued: ${a?.channel} retailer samples have no screenshot (status "not web retailer").` });
     const ids = queueWithPrefetch(r.items, req.body?.force === true);
-    res.status(202).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: ids.length, ids, note: 'Queued; samples start as soon as the history prefetch of their retailer and attribute is done.' });
+    res.status(202).json({ anomalyId, occurrenceId: a?.occurrence_id, samples: ids.length, ids, not_web_retailer: skippedIds.length, note: 'Queued; samples start as soon as the history prefetch of their retailer and attribute is done.' });
   }));
 
   // ---- Upload an anomaly file (CSV/TSV/JSON/text). Preview first, then queue. Read-only toward the Hub.
@@ -213,22 +238,29 @@ export function createApp(deps: AppDeps) {
     const selected = filterTargets(parsed.targets, uploadFilters(req.body));
     const r = await resolveTargets(selected, uploadOpts(req.body));
     res.json({ format: parsed.format, rows: parsed.rows, warnings: parsed.warnings, file: summarizeTargets(parsed.targets), selected: new Set(selected.map((t) => t.anomalyId)).size,
-      anomalies: r.anomalies, samples: r.items.length, max_samples: MAX_UPLOAD_SAMPLES, max_anomalies: MAX_UPLOAD_ANOMALIES });
+      anomalies: r.anomalies, samples: r.items.length, not_web_retailer: r.notWeb.length, max_samples: MAX_UPLOAD_SAMPLES, max_anomalies: MAX_UPLOAD_ANOMALIES });
   }));
   app.post('/api/uploads', big, wrap(async (req, res) => {
     const uploadedBy = str(req.body?.uploaded_by, 'uploaded_by (your name)', 120);
     const { filename, parsed } = readUpload(req);
     const r = await resolveTargets(filterTargets(parsed.targets, uploadFilters(req.body)), uploadOpts(req.body));
-    if (!r.items.length) throw new HttpError(422, 'nothing to investigate: no samples resolved (see the preview for reasons)');
+    if (!r.items.length && !r.notWeb.length) throw new HttpError(422, 'nothing to investigate: no samples resolved (see the preview for reasons)');
     if (r.items.length > MAX_UPLOAD_SAMPLES) throw new HttpError(422, `${r.items.length} samples is over the limit of ${MAX_UPLOAD_SAMPLES}; set samples per anomaly or split the file`);
     const skipped = r.anomalies.filter((a) => a.skipped || a.error).map((a) => ({ anomalyId: a.anomalyId, reason: a.skipped ?? a.error }));
     const uploadId = Number(db.prepare('INSERT INTO uploads (filename, uploaded_by, anomalies, samples, skipped_json, warnings_json) VALUES (?,?,?,?,?,?)')
-      .run(filename, uploadedBy, r.anomalies.length - skipped.length, r.items.length, j(skipped), j(parsed.warnings)).lastInsertRowid);
+      .run(filename, uploadedBy, r.anomalies.length - skipped.length, r.items.length + r.notWeb.length, j(skipped), j(parsed.warnings)).lastInsertRowid);
+    // Serial numbers: 1..N over every sample of this upload in file order, skipped non-web samples included.
+    const serialOf = new Map<string, number>();
+    [...r.items, ...r.notWeb].sort((x, y) => x.line - y.line || x.key.occurrenceId.localeCompare(y.key.occurrenceId) || x.key.evidenceIndex - y.key.evidenceIndex)
+      .forEach((it, i) => serialOf.set(sampleKeyString(it.key), i + 1));
+    const link = db.prepare('INSERT OR IGNORE INTO upload_items (upload_id, investigation_id, serial_no) VALUES (?,?,?)');
+    const notWebIds = recordNotWeb(r.notWeb);
+    r.notWeb.forEach((it, i) => link.run(uploadId, notWebIds[i]!, serialOf.get(sampleKeyString(it.key))!));
+    // Link before the prefetch can release anything, so every queued sample already has its serial number.
     const ids = queueWithPrefetch(r.items, req.body?.force === true);
-    const link = db.prepare('INSERT OR IGNORE INTO upload_items (upload_id, investigation_id) VALUES (?,?)');
-    ids.forEach((id) => link.run(uploadId, id));
-    log.info(`[upload] #${uploadId} ${filename}: ${ids.length} samples from ${r.anomalies.length - skipped.length} anomalies (${skipped.length} skipped)`);
-    res.status(202).json({ id: uploadId, samples: ids.length, skipped });
+    r.items.forEach((it, i) => link.run(uploadId, ids[i]!, serialOf.get(sampleKeyString(it.key))!));
+    log.info(`[upload] #${uploadId} ${filename}: ${ids.length} samples queued from ${r.anomalies.length - skipped.length} anomalies (${skipped.length} skipped; ${notWebIds.length} not-web-retailer samples recorded, not queued)`);
+    res.status(202).json({ id: uploadId, samples: ids.length, not_web_retailer: notWebIds.length, skipped });
   }));
   // ---- Clear results (fresh validation). Requires {confirm: "CLEAR"}; keeps feedback and Hub-write audit by default.
   app.post('/api/data/clear', small, wrap((req, res) => {
@@ -243,20 +275,38 @@ export function createApp(deps: AppDeps) {
   }));
   app.get('/api/uploads', (_req, res) => {
     const rows = db.prepare(`SELECT u.*, COUNT(ui.investigation_id) AS linked,
-      SUM(i.status IN ('COMPLETED','OUT_OF_SCOPE')) AS done, SUM(i.status = 'FAILED') AS failed, SUM(i.status IN ('QUEUED','RUNNING')) AS pending,
+      SUM(i.status IN ('COMPLETED','OUT_OF_SCOPE')) AS done, SUM(i.status = 'FAILED') AS failed, SUM(i.status IN ('QUEUED','RUNNING')) AS pending, SUM(i.status = 'NOT_WEB_RETAILER') AS not_web,
       SUM(i.classification = 'TRUE_ANOMALY') AS true_n, SUM(i.classification = 'FALSE_ANOMALY') AS false_n, SUM(i.classification = 'NEEDS_MANUAL_REVIEW') AS manual_n
       FROM uploads u LEFT JOIN upload_items ui ON ui.upload_id = u.id LEFT JOIN investigations i ON i.id = ui.investigation_id
       GROUP BY u.id ORDER BY u.id DESC LIMIT 50`).all() as any[];
     res.json(rows.map((r) => ({ ...r, skipped: parse(r.skipped_json) ?? [], warnings: parse(r.warnings_json) ?? [], skipped_json: undefined, warnings_json: undefined })));
   });
 
+  // ---- Report: every sample matching the dashboard filters (not just the visible page), as CSV.
+  app.get('/api/report.csv', wrap((req, res) => {
+    const f = filters(req.query as Record<string, unknown>);
+    const rows = db.prepare(`SELECT investigations.*, ${SERIAL_COLS},
+      (SELECT u.filename FROM uploads u WHERE u.id = (SELECT MAX(upload_id) FROM upload_items ui WHERE ui.investigation_id = investigations.id)) AS upload_filename,
+      (SELECT engineer_classification FROM feedback fb WHERE fb.investigation_id = investigations.id ORDER BY fb.id DESC LIMIT 1) AS engineer_classification,
+      (SELECT status FROM hub_actions ha WHERE ha.investigation_id = investigations.id ORDER BY ha.id DESC LIMIT 1) AS hub_action_status
+      FROM investigations ${f.sql}`).all(...f.args) as any[];
+    // Newest upload first, file order inside an upload; samples not from an upload (picker) last.
+    rows.sort((a, b) => (b.upload_id ?? -1) - (a.upload_id ?? -1) || (a.serial_no ?? 0) - (b.serial_no ?? 0) || a.id - b.id);
+    const csv = reportCsv(rows);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="investigation-report-${typeof req.query.upload_id === 'string' && /^\d+$/.test(req.query.upload_id) ? `upload-${req.query.upload_id}-` : ''}${stamp}.csv"`);
+    res.setHeader('cache-control', 'no-store');
+    res.send(csv);
+  }));
+
   app.get('/api/investigations', wrap(async (req, res) => {
     const f = filters(req.query as Record<string, unknown>);
     const limit = Math.min(Number(req.query.limit ?? 100), 500), offset = Number(req.query.offset ?? 0);
-    const rows = db.prepare(`SELECT id, sample_key, anomaly_id, occurrence_id, evidence_index, status, attempts, last_error, retailer, country, attribute, issue_type, product_no, product_name, detected_at, current_value,
+    const rows = db.prepare(`SELECT id, ${SERIAL_COLS}, sample_key, anomaly_id, occurrence_id, evidence_index, status, attempts, last_error, retailer, country, attribute, issue_type, product_no, product_name, detected_at, current_value,
       classification, root_cause, confidence, rule_id, hub_review_status, vision_provider, updated_at,
       (SELECT engineer_classification FROM feedback f WHERE f.investigation_id = investigations.id ORDER BY f.id DESC LIMIT 1) AS engineer_classification
-      FROM investigations ${f.sql} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...f.args, limit, offset);
+      FROM investigations ${f.sql} ORDER BY (upload_id IS NULL), upload_id DESC, serial_no, id DESC LIMIT ? OFFSET ?`).all(...f.args, limit, offset);
     const total = (db.prepare(`SELECT COUNT(*) n FROM investigations ${f.sql}`).get(...f.args) as any).n;
     res.json({ total, items: rows });
   }));
@@ -269,7 +319,8 @@ export function createApp(deps: AppDeps) {
     const o = parse(outcome_json);
     const action = db.prepare('SELECT * FROM hub_actions WHERE investigation_id = ? ORDER BY id DESC LIMIT 1').get(row.id) ?? null;
     const re = o?.reinvestigation ?? null;
-    res.json({ ...rest, prefetch_hold: rest.status === 'QUEUED' ? prefetchHoldOf(row.id) : null, context: o?.context ?? null, product: o?.product ?? null, decision: o?.decision ?? null, anomaly_date: o?.anomaly_date ?? null, stage: o?.stage ?? 1,
+    const serial = db.prepare('SELECT upload_id, serial_no FROM upload_items WHERE investigation_id = ? ORDER BY upload_id DESC LIMIT 1').get(row.id) as { upload_id: number; serial_no: number | null } | undefined;
+    res.json({ ...rest, serial_no: serial?.serial_no ?? null, upload_id: serial?.upload_id ?? null, skipped: o?.skipped ? { reason: o.skipped.reason, channel: o.skipped.channel } : null, prefetch_hold: rest.status === 'QUEUED' ? prefetchHoldOf(row.id) : null, context: o?.context ?? null, product: o?.product ?? null, decision: o?.decision ?? null, anomaly_date: o?.anomaly_date ?? null, stage: o?.stage ?? 1,
       reinvestigation: re ? { ...re, page_B: re.page_B, page_C: re.page_C } : null,
       hub_action: action, hub_action_mode: mode(), latest_feedback: latestFeedback(row.id) ?? null });
   }));
@@ -346,6 +397,7 @@ export function createApp(deps: AppDeps) {
   }));
   r.post('/:id/rerun', wrap((req, res) => {
     const row = getInv(String(req.params.id));
+    if (row.status === NOT_WEB_RETAILER) throw new HttpError(409, 'not a web retailer: this sample has no screenshot, so it is not investigated');
     res.status(202).json(enqueue(db, { anomalyId: row.anomaly_id, occurrenceId: row.occurrence_id, evidenceIndex: row.evidence_index }, { force: true }));
   }));
   app.use('/api/investigations', r);
@@ -401,6 +453,7 @@ export function createApp(deps: AppDeps) {
       website_loading_issues: one(`status = 'COMPLETED' AND root_cause IN ('WEBSITE_LOADING_ISSUE','LAZY_LOADING_ISSUE')`),
       pending: one(`status IN ('QUEUED','RUNNING')`),
       waiting_for_history: prefetchHolds.size,
+      not_web_retailer: one(`status = '${NOT_WEB_RETAILER}'`),
       prefetch: prefetchRuns.map((r) => ({ ...r })),
       failed: one(`status = 'FAILED'`),
       out_of_scope: one(`status = 'OUT_OF_SCOPE'`),

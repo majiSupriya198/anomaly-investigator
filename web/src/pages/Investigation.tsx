@@ -42,13 +42,18 @@ export default function Investigation({ engineer }: { engineer: string }) {
         <div>
           <Link to="/" className="text-xs text-brand hover:underline">← Dashboard</Link>
           <h1 className="mt-1 text-2xl">Investigation #{inv.id} {inv.product_name ? `· ${inv.product_name}` : ''}</h1>
-          <p className="font-mono text-xs text-slate-500">{inv.sample_key} · pipeline {inv.pipeline_version}</p>
+          <p className="font-mono text-xs text-slate-500">{inv.serial_no != null && <span className="font-sans font-semibold text-slate-700">S.No. {inv.serial_no} (upload #{inv.upload_id}) · </span>}{inv.sample_key} · pipeline {inv.pipeline_version}</p>
         </div>
         <div className="flex items-center gap-2">
           <StatusPill value={inv.status} />
-          <button className="btn-ghost" onClick={async () => { await api(`/api/investigations/${inv.id}/rerun`, { method: 'POST', json: {} }); load(); }} disabled={['QUEUED', 'RUNNING'].includes(inv.status)}>Re-run</button>
+          <button className="btn-ghost" onClick={async () => { await api(`/api/investigations/${inv.id}/rerun`, { method: 'POST', json: {} }); load(); }} disabled={['QUEUED', 'RUNNING', 'NOT_WEB_RETAILER'].includes(inv.status)}>Re-run</button>
         </div>
       </div>
+      {inv.status === 'NOT_WEB_RETAILER' && (
+        <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+          <b>Not a web retailer.</b> {inv.skipped?.reason ?? 'App / 3P / API retailer sample without a screenshot URL, so it was not investigated'}. It is not a failure and has no classification; it is kept for the report.
+        </div>
+      )}
       {inv.prefetch_hold && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           Waiting for the history prefetch of its group ({inv.prefetch_hold.group}, group {inv.prefetch_hold.position} of {inv.prefetch_hold.groups}). It starts as soon as that group is fetched, and by {new Date(inv.prefetch_hold.until).toLocaleTimeString()} at the latest.

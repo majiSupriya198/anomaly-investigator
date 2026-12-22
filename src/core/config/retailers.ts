@@ -29,3 +29,13 @@ export function decimalFor(retailer: string): ',' | '.' | null {
 
 export const retailerConfig = (r: string): RetailerConfig =>
   RETAILERS[r] ?? { currency: null, decimal: decimalFor(r), oosPhrases: [], heroCropPx: 2200 };
+
+// ---- Retailer channel. Anomaly Hub names app, third-party (3P) and API feeds with a name token, e.g. "Tesco-APP-UK".
+// Their samples usually have no screenshot (the evidence `url` holds a product number), so there is nothing to compare.
+export type RetailerChannel = 'WEB' | 'APP' | '3P' | 'API';
+const CHANNEL_TOKEN = /(?:^|[-_\s])(APP|3P|API)(?=$|[-_\s])/i;
+export function retailerChannel(retailer: string | null | undefined): RetailerChannel {
+  const m = CHANNEL_TOKEN.exec(String(retailer ?? ''));
+  return m ? (m[1]!.toUpperCase() as RetailerChannel) : 'WEB';
+}
+export const NOT_WEB_RETAILER = 'NOT_WEB_RETAILER' as const;

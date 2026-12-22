@@ -48,6 +48,12 @@ export function screenshotUrlOf(e: HubEvidence): string | undefined {
   return cands[0];
 }
 
+/** The sample's screenshot image (not the archived .html), or undefined when the crawl has none. */
+export function screenshotImageUrlOf(e: HubEvidence): string | undefined {
+  const cands = [e.url, e.gather_screenshot_url].filter((u): u is string => typeof u === 'string' && /^https?:\/\/\S+$/i.test(u.trim()));
+  return cands.find((u) => /\.(jpe?g|png|webp)(\?|#|$)/i.test(u));
+}
+
 /** Some evidence carries the retailer product number in `url` instead of a link (detected_via "none"). */
 export function productNoHintOf(e: HubEvidence): string | undefined {
   const u = typeof e.url === 'string' ? e.url.trim() : '';

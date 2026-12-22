@@ -5,6 +5,7 @@ import { sampleKeyString } from '../core/types.js';
 import { investigate, PIPELINE_VERSION, type PipelineDeps, type InvestigationOutcome } from '../agents/pipeline.js';
 import { j, now, type Db } from './db.js';
 import { prepareAction } from './hubActions.js';
+import { NOT_WEB_RETAILER } from '../core/config/retailers.js';
 
 export const MAX_ATTEMPTS = 3;
 
@@ -19,6 +20,37 @@ export function enqueue(db: Db, key: SampleKey, opts: { force?: boolean; holdUnt
   const r = db.prepare('INSERT INTO investigations (sample_key, pipeline_version, anomaly_id, occurrence_id, evidence_index, next_run_at) VALUES (?,?,?,?,?,?)')
     .run(sk, PIPELINE_VERSION, key.anomalyId, key.occurrenceId, key.evidenceIndex, opts.holdUntil ?? now());
   return { id: Number(r.lastInsertRowid), created: true, requeued: false };
+}
+
+/** What the uploaded file / Anomaly Hub says about a sample, stored before it runs (lists, filters, reports). */
+export interface SampleMeta { retailer?: string | null; attribute?: string | null; issue_type?: string | null; product_no?: string | null; current_value?: string | null }
+
+/** Fill the listing columns of a queued sample; the pipeline overwrites them with what it finds. */
+export function tagSample(db: Db, id: number, m: SampleMeta) {
+  db.prepare(`UPDATE investigations SET retailer=COALESCE(retailer,?), attribute=COALESCE(attribute,?), issue_type=COALESCE(issue_type,?) WHERE id=?`)
+    .run(m.retailer ?? null, m.attribute ?? null, m.issue_type ?? null, id);
+}
+
+/**
+ * Record a sample of an app / 3P / API retailer that has no screenshot. It is never queued: status NOT_WEB_RETAILER is
+ * not picked by the worker, not a failure and not a classification. The Hub evidence is kept for reports.
+ * An earlier row of the same sample that is waiting or failed is converted; finished or running rows are left alone.
+ */
+export function recordNotWebRetailer(db: Db, key: SampleKey, m: SampleMeta & { channel: string; evidence: unknown }): { id: number; created: boolean } {
+  const sk = sampleKeyString(key);
+  const outcome = j({ status: NOT_WEB_RETAILER, skipped: { reason: `${m.channel} retailer sample without a screenshot URL, so it was not investigated`, channel: m.channel, evidence: m.evidence } });
+  const existing = db.prepare('SELECT id, status FROM investigations WHERE sample_key = ? AND pipeline_version = ?').get(sk, PIPELINE_VERSION) as { id: number; status: string } | undefined;
+  if (existing) {
+    if (['QUEUED', 'FAILED'].includes(existing.status))
+      db.prepare(`UPDATE investigations SET status=?, attempts=0, last_error=NULL, classification=NULL, root_cause=NULL, confidence=NULL, rule_id=NULL, confidence_score=NULL, eligibility=NULL,
+        retailer=?, attribute=?, issue_type=?, product_no=COALESCE(product_no,?), current_value=?, outcome_json=?, updated_at=? WHERE id=?`)
+        .run(NOT_WEB_RETAILER, m.retailer ?? null, m.attribute ?? null, m.issue_type ?? null, m.product_no ?? null, m.current_value ?? null, outcome, now(), existing.id);
+    return { id: existing.id, created: false };
+  }
+  const r = db.prepare(`INSERT INTO investigations (sample_key, pipeline_version, anomaly_id, occurrence_id, evidence_index, status, retailer, attribute, issue_type, product_no, current_value, outcome_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(sk, PIPELINE_VERSION, key.anomalyId, key.occurrenceId, key.evidenceIndex, NOT_WEB_RETAILER,
+    m.retailer ?? null, m.attribute ?? null, m.issue_type ?? null, m.product_no ?? null, m.current_value ?? null, outcome);
+  return { id: Number(r.lastInsertRowid), created: true };
 }
 
 function persist(db: Db, id: number, attempt: number, o: InvestigationOutcome) {

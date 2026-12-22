@@ -36,12 +36,15 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl">Dashboard</h1><p className="text-sm text-slate-500">Investigated Anomaly Hub samples. Hub action mode: <b>{summary?.hub_actions?.mode ?? '…'}</b>{summary?.hub_actions?.mode === 'SHADOW' && ' (recommendations only; nothing is written to Anomaly Hub)'}.</p></div>
-        <button type="button" className="btn-ghost border-rose-300 text-rose-700 hover:bg-rose-50" onClick={() => setConfirmClear(true)}>Clear old validations</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DownloadReport filters={f} total={list.total} />
+          <button type="button" className="btn-ghost border-rose-300 text-rose-700 hover:bg-rose-50" onClick={() => setConfirmClear(true)}>Clear old validations</button>
+        </div>
       </div>
       {confirmClear && <ClearAllDialog onClose={() => setConfirmClear(false)} onDone={() => { setConfirmClear(false); setF(EMPTY); load(); }} />}
       <ErrorBox error={error} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
-        <Kpi label="Processed" value={summary?.processed} hint={summary?.out_of_scope ? `${summary.out_of_scope} out of scope` : undefined} />
+        <Kpi label="Processed" value={summary?.processed} hint={[summary?.out_of_scope ? `${summary.out_of_scope} out of scope` : '', summary?.not_web_retailer ? `${summary.not_web_retailer} not a web retailer (not investigated)` : ''].filter(Boolean).join(' · ') || undefined} />
         <Kpi label="True anomalies" value={summary?.true_anomalies} tone="text-rose-700" />
         <Kpi label="False anomalies" value={summary?.false_anomalies} tone="text-emerald-700" />
         <Kpi label="Manual review" value={summary?.needs_manual_review} tone="text-amber-700" />
@@ -108,10 +111,11 @@ export default function Dashboard() {
         </div>
         <div className="overflow-x-auto">
           <table className="data">
-            <thead><tr><th>#</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
+            <thead><tr><th title="Serial number within the upload (file order)">S.No.</th><th>ID</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
             <tbody>
               {list.items.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50">
+                  <td className="tabular-nums" title={r.upload_id ? `Upload #${r.upload_id}` : 'Not from an upload'}>{r.serial_no ?? '—'}</td>
                   <td><Link className="font-medium text-brand hover:underline" to={`/i/${r.id}`}>{r.id}</Link></td>
                   <td className="max-w-xs"><div className="truncate font-medium">{r.product_name ?? '—'}</div><div className="text-xs text-slate-500">{r.product_no ?? r.sample_key}</div></td>
                   <td>{r.retailer ?? '—'}</td><td className="font-mono text-xs">{r.attribute ?? '—'}</td><td>{day(r.detected_at)}</td>
@@ -162,7 +166,7 @@ function UploadPanel({ onQueued }: { onQueued: () => void }) {
     setBusy(true); setError(null);
     try {
       const r = await api<any>('/api/uploads', { method: 'POST', json: { filename: file.name, content: file.content, uploaded_by: getEngineer(), force: rerun, ...opts() } });
-      setMsg(`Upload #${r.id}: queued ${r.samples} samples${r.skipped.length ? `, ${r.skipped.length} anomalies skipped` : ''}. History is fetched per retailer and attribute; each group starts as soon as its history is ready.`);
+      setMsg(`Upload #${r.id}: queued ${r.samples} samples${r.not_web_retailer ? `; ${r.not_web_retailer} app/3P/API samples without a screenshot recorded as "Not a Web Retailer" (not queued)` : ''}${r.skipped.length ? `, ${r.skipped.length} anomalies skipped` : ''}. History is fetched per retailer and attribute; each group starts as soon as its history is ready.`);
       setPreview(null); setFile(null); setTimeout(onQueued, 1500);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
@@ -199,7 +203,7 @@ function UploadPanel({ onQueued }: { onQueued: () => void }) {
       {preview && (
         <div className="space-y-2">
           {preview.file?.has_metadata && <p className="text-xs text-slate-500">File: {preview.file.anomalies} anomalies across {preview.file.retailers} retailers · {preview.file.attribute.slice(0, 4).map((x: any) => `${x.value.replace('extract.', '')} ${x.n}`).join(', ')}{preview.file.attribute.length > 4 ? ', …' : ''} · {preview.file.page_type.map((x: any) => `${x.value} ${x.n}`).join(', ')}. <b>{preview.selected} match the filters.</b></p>}
-          <p className="text-sm">{preview.rows} rows · {preview.anomalies.length} anomalies · <b>{preview.samples} samples</b> to investigate{over && <span className="text-rose-700"> (over the {preview.max_samples} limit: set samples per anomaly)</span>}</p>
+          <p className="text-sm">{preview.rows} rows · {preview.anomalies.length} anomalies · <b>{preview.samples} samples</b> to investigate{preview.not_web_retailer ? <span className="text-violet-800"> · {preview.not_web_retailer} app/3P/API samples have no screenshot and will be recorded as "Not a Web Retailer" without being investigated</span> : null}{over && <span className="text-rose-700"> (over the {preview.max_samples} limit: set samples per anomaly)</span>}</p>
           {preview.warnings.length > 0 && <details className="text-xs text-amber-800"><summary className="cursor-pointer">{preview.warnings.length} warnings</summary><ul className="mt-1 list-disc pl-4">{preview.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></details>}
           <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
             <table className="data">
@@ -208,13 +212,13 @@ function UploadPanel({ onQueued }: { onQueued: () => void }) {
                 <tr key={a.anomalyId} className={a.error ? 'bg-rose-50/50' : a.skipped ? 'text-slate-400' : ''}>
                   <td className="text-xs">{a.lines.join(', ')}</td><td className="font-mono text-xs">{a.anomalyId.slice(0, 8)}</td>
                   <td>{a.retailer ?? '—'}</td><td className="font-mono text-xs">{a.attribute ?? '—'}</td><td className="text-xs">{a.issue_type ?? '—'}</td>
-                  <td className="text-xs">{a.review_status ?? '—'}</td><td>{a.samples_planned}{a.samples_available != null && a.samples_available !== a.samples_planned ? <span className="text-xs text-slate-500"> / {a.samples_available}</span> : ''}</td>
+                  <td className="text-xs">{a.review_status ?? '—'}</td><td>{a.samples_planned}{a.samples_available != null && a.samples_available !== a.samples_planned ? <span className="text-xs text-slate-500"> / {a.samples_available}</span> : ''}{a.samples_not_web ? <div className="text-[11px] text-violet-800">{a.samples_not_web} not a web retailer</div> : null}</td>
                   <td className="text-xs">{a.error ? <span className="text-rose-700">{a.error}</span> : a.skipped ? a.skipped : 'ready'}</td>
                 </tr>))}</tbody>
             </table>
           </div>
           <div className="flex items-center gap-3">
-            <button className="btn-primary" disabled={busy || !preview.samples || over || !getEngineer().trim()} onClick={submit}>Investigate {preview.samples} samples from {ok.length} anomalies</button>
+            <button className="btn-primary" disabled={busy || !(preview.samples || preview.not_web_retailer) || over || !getEngineer().trim()} onClick={submit}>Investigate {preview.samples} samples from {ok.length} anomalies</button>
             <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Without this, samples investigated before reuse their earlier result."><input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} /> re-run samples already investigated</label>
             {!getEngineer().trim() && <span className="text-xs text-rose-700">Enter your name in the header first.</span>}
           </div>
@@ -247,7 +251,7 @@ function Uploads({ selected, onSelect, refreshKey, onCleared }: { selected: stri
                   <div className="flex justify-between gap-2"><span className="truncate font-medium">#{u.id} {u.filename}</span><span className="shrink-0 text-xs text-slate-500">{u.created_at.slice(0, 16).replace('T', ' ')}</span></div>
                   <div className="mt-0.5 text-xs text-slate-500">{u.uploaded_by} · {u.anomalies} anomalies · {u.linked} samples{u.skipped.length ? ` · ${u.skipped.length} skipped` : ''}</div>
                   <div className="mt-1.5 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
-                  <div className="mt-1 text-xs text-slate-600">{u.pending ? `${u.pending} pending · ` : ''}{u.true_n ?? 0} true · {u.false_n ?? 0} false · {u.manual_n ?? 0} manual{u.failed ? ` · ${u.failed} failed` : ''}</div>
+                  <div className="mt-1 text-xs text-slate-600">{u.pending ? `${u.pending} pending · ` : ''}{u.not_web ? `${u.not_web} not web retailer · ` : ''}{u.true_n ?? 0} true · {u.false_n ?? 0} false · {u.manual_n ?? 0} manual{u.failed ? ` · ${u.failed} failed` : ''}</div>
                 </button>
               </li>
             );
@@ -395,6 +399,32 @@ function HubPicker({ onQueued }: { onQueued: () => void }) {
         </div>
       )}
       {msg && <p className="text-sm text-emerald-700">{msg}</p>}
+    </div>
+  );
+}
+
+/** Downloads every sample matching the dashboard filters as CSV (built by the server from the stored results). */
+function DownloadReport({ filters, total }: { filters: Record<string, string>; total: number }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const download = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(`/api/report.csv${qs(filters)}`, { headers: { accept: 'text/csv' } });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
+      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'investigation-report.csv';
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-col items-end">
+      <button type="button" className="btn-primary" onClick={download} disabled={busy || !total} title={total ? `All ${total} samples matching the current filters, as CSV` : 'No samples to report'}>
+        {busy ? 'Preparing report…' : 'Download report'}
+      </button>
+      {err && <span className="mt-1 text-xs text-rose-700">Report failed: {err}</span>}
     </div>
   );
 }

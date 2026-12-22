@@ -43,7 +43,19 @@ export function clearData(db: Db, o: ClearOptions = {}): ClearResult {
     const uploads = Number((o.uploadId !== undefined
       ? db.prepare('DELETE FROM uploads WHERE id = ?').run(o.uploadId)
       : db.prepare('DELETE FROM uploads WHERE id NOT IN (SELECT DISTINCT upload_id FROM upload_items)').run()).changes);
+    // Clearing everything restarts the numbering: AUTOINCREMENT keeps its counter in sqlite_sequence even when every row
+    // is deleted, so ids (and the next upload's sample ids) would continue from the old maximum. Reset each counter to the
+    // highest id still in use (0 when the table is empty). Kept samples (feedback, Hub audit) keep their ids.
+    if (o.uploadId === undefined) resetSequences(db);
     db.exec('COMMIT');
     return { investigations, uploads, feedback, kept_with_feedback: keepFeedback ? [...withFeedback].filter((id) => !hubTouched.has(id)).length : 0, kept_hub_audit: hubTouched.size };
   } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+const SEQUENCED = ['investigations', 'agent_results', 'uploads', 'hub_actions', 'hub_action_events', 'feedback', 'rule_proposals'];
+export function resetSequences(db: Db) {
+  for (const t of SEQUENCED) {
+    // Computed in SQL so seq stays an INTEGER (a bound JS number is stored as REAL).
+    db.prepare(`UPDATE sqlite_sequence SET seq = (SELECT COALESCE(MAX(id), 0) FROM ${t}) WHERE name = ?`).run(t);
+  }
 }

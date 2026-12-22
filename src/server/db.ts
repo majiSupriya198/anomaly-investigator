@@ -110,6 +110,9 @@ CREATE TABLE IF NOT EXISTS hub_action_events (
   for (const [c, t] of [['confidence_score', 'INTEGER'], ['eligibility', 'TEXT'], ['stage', 'INTEGER']] as const) if (!cols.has(c)) db.exec(`ALTER TABLE investigations ADD COLUMN ${c} ${t}`);
   const fcols = new Set((db.prepare('PRAGMA table_info(feedback)').all() as { name: string }[]).map((c) => c.name));
   for (const [c, t] of [['ai_confidence_score', 'INTEGER'], ['hub_action_status', 'TEXT'], ['evidence_path', 'TEXT']] as const) if (!fcols.has(c)) db.exec(`ALTER TABLE feedback ADD COLUMN ${c} ${t}`);
+  // Serial number of a sample within its upload (1..N in file order). Every upload, including the first after a clear, starts at 1.
+  const ucols = new Set((db.prepare('PRAGMA table_info(upload_items)').all() as { name: string }[]).map((c) => c.name));
+  if (!ucols.has('serial_no')) db.exec('ALTER TABLE upload_items ADD COLUMN serial_no INTEGER');
   return db;
 }
 

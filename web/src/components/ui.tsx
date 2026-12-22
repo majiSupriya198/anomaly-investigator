@@ -16,9 +16,12 @@ export function ClassBadge({ value }: { value?: string | null }) {
 const CONF: Record<string, string> = { HIGH: 'text-emerald-700', MEDIUM: 'text-amber-700', LOW: 'text-rose-700' };
 export const ConfBadge = ({ value }: { value?: string | null }) => value ? <span className={`text-xs font-semibold ${CONF[value] ?? ''}`}>{value}</span> : <span className="text-slate-400">—</span>;
 
-const ST: Record<string, string> = { QUEUED: 'bg-slate-100 text-slate-700', RUNNING: 'bg-sky/20 text-brand', COMPLETED: 'bg-brand/10 text-brand', FAILED: 'bg-rose-100 text-rose-800', OUT_OF_SCOPE: 'bg-slate-100 text-slate-500',
+const ST: Record<string, string> = { QUEUED: 'bg-slate-100 text-slate-700', RUNNING: 'bg-sky/20 text-brand', COMPLETED: 'bg-brand/10 text-brand', FAILED: 'bg-rose-100 text-rose-800', OUT_OF_SCOPE: 'bg-slate-100 text-slate-500', NOT_WEB_RETAILER: 'bg-violet-100 text-violet-800',
   OK: 'bg-emerald-100 text-emerald-800', PARTIAL: 'bg-amber-100 text-amber-900', INCONCLUSIVE: 'bg-amber-100 text-amber-900' };
-export const StatusPill = ({ value }: { value: string }) => <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${ST[value] ?? 'bg-slate-100'}`}>{value.replace(/_/g, ' ').toLowerCase()}</span>;
+const ST_LABEL: Record<string, string> = { NOT_WEB_RETAILER: 'not a web retailer' };
+export const StatusPill = ({ value }: { value: string }) => <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${ST[value] ?? 'bg-slate-100'}`}>{ST_LABEL[value] ?? value.replace(/_/g, ' ').toLowerCase()}</span>;
+/** Missing values in tables. */
+export const na = (v: unknown) => (v == null || v === '' ? 'N/A' : String(v));
 
 export const rc = (v?: string | null) => (v ? v.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) : '—');
 export const day = (ts?: string | null) => (ts ? ts.slice(0, 10) : '—');
