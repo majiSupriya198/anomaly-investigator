@@ -21,6 +21,10 @@ import { findRetailerRule, RETAILER_RULES, type EvidenceKind, type RetailerRule 
 import { scoreComparison, scoreEvidence, type EvidenceScore } from '../confidence.js';
 import { attributeSpec, compareValues, normalizeValue, rawEqual, type AttrKind, type NormValue } from '../compare/values.js';
 import type { DomEvidence } from '../evidence/dom.js';
+import { LOADING_WORDS, notAttributeWhy, type AiReason } from '../evidence/aiReason.js';
+import type { ClaimCheck } from '../../integrations/vision.js';
+import type { JsonLdEvidence } from '../evidence/jsonld.js';
+import { applyJsonLd } from './jsonld.js';
 
 export type ExtractedSource = 'dbx_same_crawl' | 'docs_same_crawl' | 'hub_evidence' | 'issue_type' | 'provided' | 'unknown';
 
@@ -47,6 +51,10 @@ export interface DecisionInput {
   decimal?: ',' | '.' | null;   // retailer's decimal separator, when known
   /** Archived HTML of the anomaly-date crawl, checked for DOM-only attributes (GTIN, description in a collapsed section…). */
   dom?: DomEvidence | null;
+  /** Null anomalies only: the detector's reason and the second look it triggered. Absent for non-null anomalies. */
+  nullCase?: { reason: AiReason; check: ClaimCheck | null; claimedInSource: boolean | null; structuredValue: string | null; listMarkup?: 'LIST' | 'MARKED' | 'PARAGRAPH' | 'LINES' | null; blankTail?: number | null } | null;
+  /** Product JSON-LD in the archived page of the same crawl. Absent or unusable: the screenshot rules decide alone. */
+  jsonld?: JsonLdEvidence | null;
   /** Full-page attributes: whether the screenshot tiles the model saw reach the bottom of the page. */
   screenshotCoverage?: 'full' | 'partial' | null;
   /** Main (hero) price of the same crawl, used to spot a unit price misread as the main price. */
@@ -138,7 +146,13 @@ export function valueStateOf(s: VisionShotFinding | undefined, kind: AttrKind | 
 
 const show = (v: unknown) => (v === undefined ? 'unknown' : JSON.stringify(v));
 
+/** Screenshot rules first, then the JSON-LD rules, which return the same decision when they have nothing to add. */
 export function decide(inp: DecisionInput): Decision {
+  const base = decideFromScreenshot(inp);
+  return inp.jsonld ? applyJsonLd(base, inp) : base;
+}
+
+function decideFromScreenshot(inp: DecisionInput): Decision {
   const attribute = inp.attribute ?? 'extract.price';
   const spec = attributeSpec(attribute);
   const kind = spec?.kind ?? null;
@@ -210,9 +224,10 @@ export function decide(inp: DecisionInput): Decision {
     });
     if (o.cap !== undefined && score.score > o.cap) score = { ...score, score: o.cap, capped_at: o.cap };
     const sameCrawlValue = extractedSource === 'dbx_same_crawl' || extractedSource === 'docs_same_crawl' || extractedSource === 'provided';
-    const critical = identityOnShot && sameDate && loaded && con.length === 0 && sameCrawlValue;
+    // Null anomalies always need an engineer until the team has validated them.
+    const critical = !inp.nullCase && identityOnShot && sameDate && loaded && con.length === 0 && sameCrawlValue;
     const eligibility: Decision['eligibility'] = !decided ? 'NONE' : score.score >= 80 && critical && o.cap === undefined ? 'AUTO' : 'APPROVAL';
-    if (decided && eligibility === 'APPROVAL') missing.push(...[!identityOnShot && 'identity not confirmed on the screenshot', !sameCrawlValue && `extracted value from ${extractedSource.replace(/_/g, ' ')}, not the same-crawl record`, con.length && 'same-crawl facts disagree with the screenshot', score.score < 80 && `score ${score.score} < 80`].filter(Boolean) as string[]);
+    if (decided && eligibility === 'APPROVAL') missing.push(...[!!inp.nullCase && 'null anomalies need engineer approval until validated', !identityOnShot && 'identity not confirmed on the screenshot', !sameCrawlValue && `extracted value from ${extractedSource.replace(/_/g, ' ')}, not the same-crawl record`, con.length && 'same-crawl facts disagree with the screenshot', score.score < 80 && `score ${score.score} < 80`].filter(Boolean) as string[]);
     const final = classification === 'NEEDS_MANUAL_REVIEW' ? 'MANUAL_REVIEW' : classification;
     return {
       classification, root_cause, root_cause_detail: o.detail ?? null, rule_id, reason, recommended_action, retry_recommended: !!o.retry,
@@ -288,6 +303,86 @@ export function decide(inp: DecisionInput): Decision {
     return manual('D4_dom_inconclusive', `The crawler stored no ${label}, and the screenshot can't show whether the page has one.`);
   };
 
+  // ---------- Null anomalies (NL rules) ----------
+  // The crawler stored nothing. Being null proves nothing: the screenshot has to show a value (true) or show there is none
+  // (false). The detector's reason only says what to verify. Everything decided here is capped at 79 (engineer approval).
+  const nullRules = (n: NonNullable<DecisionInput['nullCase']>): Decision | null => {
+    const label = spec!.label, chk = n.check, claims = n.reason.claim === 'VALUE_ON_PAGE';
+    const stored = `The crawler stored no ${label} (${show(inp.extractedAtDetection)})`;
+    const manual = (rule: string, reason: string, action: string) => { missing.push(reason); return vOut('NEEDS_MANUAL_REVIEW', 'UNKNOWN', rule, 'NOT_COMPARABLE', reason, action); };
+    const falseA = (rule: string, reason: string, supporting: string[]) => { sup.push(...supporting); return vOut('FALSE_ANOMALY', 'LEGITIMATE_WEBSITE_STATE_CHANGE', rule, 'BOTH_ABSENT', reason, 'Mark as false positive. No crawler change needed.', { cap: 79, reading: 'ABSENT_EXPLAINED', supporting, detail: 'VALUE_NOT_DISPLAYED' }); };
+    const trueA = (rule: string, reason: string, supporting: string[]) => { sup.push(...supporting); return vOut('TRUE_ANOMALY', 'EXTRACTION_FAILURE', rule, 'MISSING_IN_EXTRACTION', reason, 'Check the selector for this attribute against the page structure.', { cap: 79, reading: 'DISPLAYED', supporting }); };
+
+    if (kind === 'flag') {
+      // "NO" on the page and null in the crawler both mean "not there".
+      if (!flagNo || absenceUntrusted) return null;
+      return falseA('NL1_flag_not_shown', `${stored}, and the anomaly-date screenshot shows none. A null and a "no" mean the same here, so nothing was missed.`, [`no ${label} on the fully loaded page`]);
+    }
+    if (kind === 'availability' || kind === 'variants' || kind === null) return null;
+    if ((kind === 'rating' || kind === 'count') && rawState === 'DISPLAYED' && sv?.state === 'VALUE' && sv.value === 0)
+      return falseA('NL11_no_reviews_yet', `${stored}, and the anomaly-date screenshot shows ${show(screenshotValueRaw)}: the product has no reviews yet, so there is no ${label} to extract.`, [`the page shows ${show(screenshotValueRaw)} reviews`]);
+    const notAttribute = !!chk && ['EXCLUDED_BY_RULE', 'OTHER_PRODUCT', 'ONLY_IN_IMAGE', 'DIFFERENT_ATTRIBUTE'].includes(chk.text_role);
+
+    // Team rule (2026-12-22): bullet points need a bullet marker. One plain paragraph is not bullet points, whatever the detector says.
+    if (n.listMarkup === 'PARAGRAPH')
+      return falseA('NL13_no_bullet_markers', `${stored}. The page shows ${show(screenshotValueRaw ?? n.reason.claimed_value)}, but as one plain paragraph with no bullet markers or list items, so these are not ${label}. Leaving it empty is correct.`, ['page source: one text paragraph, no bullet characters and no list items']);
+
+    if (rawState === 'DISPLAYED') {
+      if (!chk || sv?.state !== 'VALUE' || (kind === 'price' && sv.value === 0)) return null;
+      const same = (raw: string | null) => { if (!raw) return false; const v = normalizeValue(kind, raw, { currency: cur, decimal: dec, side: 'screenshot', retailer: inp.retailer }); return rawEqual(raw, screenshotValueRaw) || compareValues(kind, v, sv) === 'MATCH'; };
+      // The detector read the same text and rejected it: a question of what the attribute means, not of what is on the page.
+      if (n.reason.claim === 'NOT_ON_PAGE' && !notAttribute && same(n.reason.claimed_value)) return manual('NL12_meaning_disputed', `The page shows ${show(screenshotValueRaw)}. The screenshot reading takes it as the ${label}; the detector saw the same text and rejected it. Whether it counts is a question about the attribute's definition.`, `Decide whether ${show(screenshotValueRaw)} counts as the ${label} for this product; consider a team rule.`);
+      if (chk.text_role === 'ATTRIBUTE_VALUE' && chk.meets_expectation === 'NO') return manual('NL12_meaning_disputed', `The page shows ${show(screenshotValueRaw)}, but not in the place or format the detector's rules expect${chk.expectation_note ? ` (${chk.expectation_note.replace(/\.+$/, '')})` : ''}. Whether it counts as the ${label} is a definition question.`, `Decide whether ${show(screenshotValueRaw)} counts as the ${label}; consider a team rule.`);
+      if (chk.text_role === 'ATTRIBUTE_VALUE' || (n.reason.claim !== 'NOT_ON_PAGE' && chk.meets_expectation !== 'NO' && same(chk.value_elsewhere))) { sup.push('a second look at the screenshot confirmed the value'); return null; }
+      // The first reading saw a value and the second rejected it: that is doubt, unless the detector also found no value.
+      if (notAttribute && n.reason.claim === 'NOT_ON_PAGE') return falseA('NL2_text_not_attribute', `${stored}. The screenshot shows ${show(screenshotValueRaw)}, but it is not the product's ${label}: ${notAttributeWhy(chk)}. Leaving it empty is correct.`, [`second look: ${chk.explanation}`]);
+      return manual('NL6_readings_disagree', `The first reading of the screenshot found the ${label} ${show(screenshotValueRaw)}, but a second look ${notAttribute ? `rejected it: ${notAttributeWhy(chk)}` : 'did not confirm it'}.`, `Check on the screenshot whether ${show(screenshotValueRaw)} is the ${label}.`);
+    }
+
+    // From here the first reading found no value (or couldn't tell). A page still loading proves nothing, even when the model
+    // marked it as loaded; the same goes when the detector saw a page that hadn't rendered.
+    if (spec!.region === 'full' && (n.blankTail ?? 0) >= 0.35 && !claims)
+      return manual('NL9_page_not_fully_seen', `No ${label} is visible, but ${Math.round(n.blankTail! * 100)}% of the screenshot is blank below the last content, so the page probably didn't finish rendering and its absence isn't proven.`, 'Re-crawl, or check the live page.');
+    if (LOADING_WORDS.test(S!.absence_evidence ?? '') || (n.reason.claim === 'RENDERING_ISSUE' && !S!.out_of_stock_shown))
+      return manual('NL9_page_not_fully_seen', `No ${label} is visible, but ${n.reason.claim === 'RENDERING_ISSUE' ? 'the detector reported that this page did not render properly' : `the page looks unfinished (${S!.absence_evidence!.replace(/\.+$/, '')})`}, so its absence isn't proven.`, 'Re-crawl, or check the live page.');
+    const claimed = show(n.reason.claimed_value ?? 'a value');
+    if (claims && !chk) { con.push(`the detector reported ${claimed} on the page and no second look was possible`); return null; }
+    // The detector's text sits in the page source, under a section that is closed on the screenshot: extractable, so it was missed.
+    if (claims && chk && n.claimedInSource && chk.collapsed_section && state !== 'ABSENT' && kind !== 'short_text')
+      return trueA('NL4_value_in_closed_section', `The page source of the same crawl contains the ${label} ${claimed}, and the screenshot shows the closed section "${chk.collapsed_section}" that would hold it, but the crawler stored no value. Text in a closed section can be extracted, so it was missed.`, [`closed section "${chk.collapsed_section}" on the screenshot`, 'team rule: content in the page source is extractable even when a section is closed']);
+    if (claims && chk) {
+      if (chk.claimed_text_visible === 'YES' && chk.text_role === 'ATTRIBUTE_VALUE') {
+        if (rawState === 'UNREADABLE' && chk.meets_expectation !== 'NO') return trueA('NL3_claim_confirmed', `The screenshot shows the ${label} ${show(chk.visible_text ?? n.reason.claimed_value)}, but the crawler stored no value (${show(inp.extractedAtDetection)}). The first reading couldn't tell; the second look${n.claimedInSource ? ' and the page source' : ''} confirmed it.`, [`second look: ${chk.explanation}`]);
+        // The product's own structured data names the same value: an independent source that settles it.
+        if (n.claimedInSource && n.structuredValue && chk.meets_expectation !== 'NO' && compareValues(kind, normalizeValue(kind, n.structuredValue, { retailer: inp.retailer }), normalizeValue(kind, chk.visible_text ?? n.reason.claimed_value, { retailer: inp.retailer })) === 'MATCH')
+          return trueA('NL3_claim_confirmed', `The page shows the ${label} ${show(chk.visible_text ?? n.reason.claimed_value)}, but the crawler stored no value (${show(inp.extractedAtDetection)}). The first reading missed it; the second look, the detector and the page's structured data all agree.`, [`second look: ${chk.explanation}`, `structured data: ${show(n.structuredValue.slice(0, 80))}`]);
+        return manual('NL6_readings_disagree', `The first reading found no ${label} on the screenshot; a second look found ${show(chk.visible_text)}. The two disagree${n.claimedInSource ? ', and the text being in the page source does not say what it is' : ''}.`, `Check on the screenshot whether ${show(chk.visible_text)} is the ${label}.`);
+      }
+      if (chk.claimed_text_visible === 'YES' && notAttribute) return falseA('NL2_text_not_attribute', `${stored}. The page shows ${show(chk.visible_text ?? n.reason.claimed_value)}, but it is not the product's ${label}: ${notAttributeWhy(chk)}. Leaving it empty is correct.`, [`second look: ${chk.explanation}`]);
+      if (chk.claimed_text_visible === 'UNREADABLE') return manual('NL6_readings_disagree', `The detector reported ${claimed}, but the screenshot is not clear enough to confirm or rule it out.`, 'Read the screenshot manually.');
+      if (n.claimedInSource) {
+        if (chk.collapsed_section) return trueA('NL4_value_in_closed_section', `The page source of the same crawl contains the ${label} ${claimed}, and the screenshot shows the closed section "${chk.collapsed_section}" that would hold it, but the crawler stored no value. Text in a closed section can be extracted, so it was missed.`, [`closed section "${chk.collapsed_section}" on the screenshot`, 'team rule: content in the page source is extractable even when a section is closed']);
+        if (state !== 'ABSENT') return manual('NL5_only_in_source', `The text ${claimed} is in the page source but not on the screenshot, so it isn't clear whether the page shows it as the ${label}.`, 'Open the archived page and check where the text sits.');
+        con.push(`${claimed} is in the page source but not displayed`);
+      } else if (chk.claimed_text_visible === 'NO') con.push(`the detector reported ${claimed}, which is not on the screenshot`);
+    }
+    // An absence the screenshot already explains (out of stock, "No reviews yet", image only): the normal rule decides.
+    if (state === 'ABSENT' && (S!.absence_evidence || S!.out_of_stock_shown)) return null;
+    // Team policy (2026-12-22): a fully loaded page without the attribute is a false anomaly, price included; manual review is only
+    // for pages that didn't load and real doubt. Identifiers are settled by the page source.
+    if (!chk || kind === 'identifier') return null;
+    // Text is there, but not in the form the detector's rules require, and nobody read it as a value: nothing was missed.
+    if (chk.meets_expectation === 'NO' && n.reason.claim === 'NOT_ON_PAGE' && rawState === 'ABSENT' && (chk.value_elsewhere || chk.visible_text) && chk.page_complete && !chk.collapsed_section)
+      return falseA('NL2_text_not_attribute', `${stored}. The page shows ${show(chk.value_elsewhere ?? chk.visible_text)}, but it doesn't meet what a valid ${label} needs${chk.expectation_note ? ` (${chk.expectation_note.replace(/\.+$/, '')})` : ''}. Leaving it empty is correct.`, [`second look: ${chk.explanation}`]);
+    if (chk.value_elsewhere) return manual('NL6_readings_disagree', `The first reading found no ${label}; a second look found ${show(chk.value_elsewhere)}. The two disagree.`, `Check on the screenshot whether ${show(chk.value_elsewhere)} is the ${label}.`);
+    const closed = chk.collapsed_section ?? (/collaps|accordion|closed (section|tab)/i.test(S!.absence_evidence ?? '') ? 'unnamed section' : null);
+    if (closed) return manual('NL7_section_closed', `The screenshot shows no ${label}, but the section that would hold it ("${closed}") is closed, so the value may be inside it.`, `Open "${closed}" on the live or archived page and check for the ${label}.`);
+    if (n.structuredValue) return manual('NL8_value_in_structured_data', `The screenshot shows no ${label}, but the page's structured data has ${show(n.structuredValue.slice(0, 120))}. Whether that should be extracted is a team decision.`, 'Decide whether structured data counts for this retailer and attribute.');
+    if (rawState !== 'ABSENT') return manual('S4_unreadable', `The ${label} could not be read on the anomaly-date screenshot, and a second look didn't settle it.`, 'Read the screenshot manually.');
+    if (!chk.page_complete || (spec!.region === 'full' && inp.screenshotCoverage !== 'full')) return manual('NL9_page_not_fully_seen', `No ${label} was found, but ${chk.page_complete ? 'the page is longer than the part that was checked' : 'parts of the page are blank or still loading'}, so its absence isn't proven.`, 'Check the rest of the page manually.');
+    return falseA('NL10_absent_on_page', `${stored}, and two readings of the ${spec!.region === 'full' ? 'whole page' : 'product area'} found none${S!.absence_evidence ? ` (${S!.absence_evidence.replace(/\.+$/, '')})` : ''}, with no closed section that could hold it. This page doesn't provide the ${label}, so nothing was missed.`, [`second look: ${chk.explanation}`]);
+  };
+
   // 1. Product identity: a mismatch on docs_json or on the anomaly-date screenshot always blocks.
   //    Screenshots A/C showing another product are context (redirects, relisting) and do not block.
   if (inp.productIdentity === 'MISMATCH' || S?.product_identity === 'MISMATCH') {
@@ -345,6 +440,11 @@ export function decide(inp: DecisionInput): Decision {
     questions.add('PAGE_NOT_LOADED');
     return vOut('NEEDS_MANUAL_REVIEW', S.overlay_hides_attribute ? 'WEBSITE_LOADING_ISSUE' : S.page_loading_status === 'PARTIAL' ? 'LAZY_LOADING_ISSUE' : 'WEBSITE_LOADING_ISSUE',
       'S3_not_loaded', 'NOT_COMPARABLE', 'The anomaly-date page was not fully rendered (or an overlay hides the attribute), so what is missing on it is not evidence either way.', 'Retry the crawl before a final decision.', { retry: true });
+  }
+  // Null anomalies: rules that need the detector's reason or the second look. Falls through when they don't apply.
+  if (inp.nullCase && ex?.state === 'ABSENT' && extractedSource !== 'unknown') {
+    const d = nullRules(inp.nullCase);
+    if (d) return d;
   }
   // 6. Readable?
   if (!visionConclusive) {

@@ -1,5 +1,7 @@
 // Investigation report (CSV). One row per sample, built from the stored results; nothing is re-computed or invented.
 import { NOT_WEB_RETAILER } from '../core/config/retailers.js';
+import { isNullIssue, screenshotEvidence } from '../core/evidence/aiReason.js';
+import { domStatus, fullExplanation, recommendedValue, screenshotStatus } from '../core/evidence/validation.js';
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', OUT_OF_SCOPE: 'Out of scope', [NOT_WEB_RETAILER]: 'Not a Web Retailer',
@@ -47,6 +49,21 @@ export const REPORT_COLUMNS: [string, (r: any, o: any) => unknown][] = [
   ['Pipeline Version', (r) => r.pipeline_version],
   ['Internal ID', (r) => r.id],       // database id, used in the app's page links (/i/<id>)
   ['Updated At', (r) => r.updated_at],
+  ['Anomaly Type', (r) => (r.issue_type ? (isNullIssue(r.issue_type) ? 'Null' : 'Non-Null') : '')],
+  ['AI-Detected Reason', (_r, o) => o?.context?.evidence?.reasoning ?? o?.skipped?.evidence?.reasoning],
+  ['Detection Expectation', (_r, o) => { const x = o?.reason_check?.reason; return x?.expectation ? `${x.expected_in?.length ? `Headings named: ${x.expected_in.join(', ')}. ` : ''}${x.expectation}` : ''; }],
+  ['Page Meets Expectation', (_r, o) => { const x = o?.reason_check; return x?.list_markup === 'PARAGRAPH' ? 'No' : x?.check?.meets_expectation && x.check.meets_expectation !== 'NO_EXPECTATION' ? label(x.check.meets_expectation) : ''; }],
+  ['AI Reason Check', (_r, o) => (o?.reason_check?.assessment ? label(o.reason_check.assessment.status) : '')],
+  ['Screenshot Evidence', (_r, o) => screenshotEvidence(o)],
+  ['Evidence-Based Explanation', (_r, o) => fullExplanation(o)],
+  ['Manual Review Required', (r) => (r.classification ? (r.classification === 'NEEDS_MANUAL_REVIEW' ? 'Yes' : 'No') : '')],
+  ['Screenshot Validation Result', (_r, o) => screenshotStatus(o)],
+  ['DOM Validation Result', (_r, o) => domStatus(o)],
+  ['JSON-LD Extracted Value', (_r, o) => o?.jsonld?.value],
+  ['JSON-LD Property Path', (_r, o) => o?.jsonld?.path],
+  ['DOM Check Notes', (_r, o) => o?.jsonld?.note],
+  ['Recommended Value', (_r, o) => recommendedValue(o)?.value],
+  ['Recommended Value Source', (_r, o) => recommendedValue(o)?.source],
 ];
 
 /** RFC 4180 quoting; text starting with = + - @ gets a leading apostrophe so spreadsheets don't run it as a formula. */

@@ -11,6 +11,9 @@ import type { ScreenshotFindings } from './screenshots.js';
 import type { ProductIdFindings } from './productId.js';
 import { runAgent } from './envelope.js';
 import type { DomEvidence } from '../core/evidence/dom.js';
+import { isNullIssue } from '../core/evidence/aiReason.js';
+import type { ReasonFindings } from './reasonCheck.js';
+import type { JsonLdEvidence } from '../core/evidence/jsonld.js';
 
 /** The screenshot and the extracted value of the anomaly-date crawl, with where each came from. */
 export interface AnomalyDateEvidence {
@@ -77,7 +80,7 @@ export function availabilityFor(ctx: SampleContext, h: HistoryFindings | null, s
   });
 }
 
-export function rootCauseAgent(ctx: SampleContext, h: HistoryFindings | null, s: ScreenshotFindings | null, p: ProductIdFindings | null, page: PageEvidence | null, ad: AnomalyDateEvidence, agent = 'root_cause', dom: DomEvidence | null = null) {
+export function rootCauseAgent(ctx: SampleContext, h: HistoryFindings | null, s: ScreenshotFindings | null, p: ProductIdFindings | null, page: PageEvidence | null, ad: AnomalyDateEvidence, agent = 'root_cause', dom: DomEvidence | null = null, reason: ReasonFindings | null = null, jsonld: JsonLdEvidence | null = null) {
   const cfg = retailerConfig(ctx.anomaly.retailer);
   const availability = availabilityFor(ctx, h, s, page, ad);
   const input = {
@@ -100,6 +103,8 @@ export function rootCauseAgent(ctx: SampleContext, h: HistoryFindings | null, s:
     currency: cfg.currency,
     decimal: cfg.decimal,
     dom,
+    nullCase: isNullIssue(ctx.anomaly.issue_type) && reason ? { reason: reason.reason, check: reason.check, claimedInSource: reason.claimed_in_source, structuredValue: reason.structured_value, listMarkup: reason.list_markup ?? null, blankTail: s?.blank_tail ?? null } : null,
+    jsonld,
     screenshotCoverage: s?.coverage ?? null,
     // The hero price of the same crawl, to recognise a unit price misread as the main price.
     heroPrice: ctx.docs_extract && ctx.docs?.gatherTimestamp?.slice(0, 10) === ad.date ? (ctx.docs_extract.price ?? null) : undefined,

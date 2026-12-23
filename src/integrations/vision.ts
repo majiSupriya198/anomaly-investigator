@@ -56,7 +56,94 @@ export interface VisionResult {
   analysed?: boolean;
 }
 
-export interface VisionProvider { name: string; compare(req: VisionRequest): Promise<VisionResult> }
+/** Null anomalies: a second, targeted look at the anomaly-date screenshot, after the blind reading. */
+export interface ClaimRequest {
+  retailer: string; attribute: string; attributeLabel: string; attributeHint: string; guidance?: string[];
+  productName?: string; productNo?: string;
+  /** The detector's full explanation: where it expected the value and what it counts as valid. A reference, not an answer. */
+  detectorNotes?: string | null;
+  candidate: string | null;    // a text that may or may not be the attribute's value; null = none was reported
+  images: { data: Buffer; mediaType: string }[];
+  coverage?: 'full' | 'partial';
+}
+export interface ClaimCheck {
+  claimed_text_visible: 'YES' | 'NO' | 'UNREADABLE' | 'NOT_ASKED';
+  visible_text: string | null;       // the text as printed on the page
+  text_role: 'ATTRIBUTE_VALUE' | 'EXCLUDED_BY_RULE' | 'OTHER_PRODUCT' | 'ONLY_IN_IMAGE' | 'DIFFERENT_ATTRIBUTE' | 'NOT_FOUND';
+  rule_applied: string | null;
+  value_elsewhere: string | null;    // the attribute's value, when the page shows one other than the candidate
+  collapsed_section: string | null;  // heading of a closed accordion / tab that would hold the attribute
+  page_complete: boolean;
+  /** Whether the page meets what the detector's notes expect of a valid value (place, format, rules). Absent in older results. */
+  meets_expectation?: 'YES' | 'NO' | 'UNCLEAR' | 'NO_EXPECTATION';
+  expectation_note?: string | null;
+  explanation: string;
+}
+
+export interface VisionProvider {
+  name: string;
+  compare(req: VisionRequest): Promise<VisionResult>;
+  checkClaim?(req: ClaimRequest): Promise<ClaimCheck>;
+}
+
+export const CLAIM_TOOL = {
+  name: 'report_claim_check',
+  description: 'Report whether a candidate text is shown on the screenshot and whether it is the attribute value.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      claimed_text_visible: { type: 'string', enum: ['YES', 'NO', 'UNREADABLE', 'NOT_ASKED'] },
+      visible_text: { type: ['string', 'null'] },
+      text_role: { type: 'string', enum: ['ATTRIBUTE_VALUE', 'EXCLUDED_BY_RULE', 'OTHER_PRODUCT', 'ONLY_IN_IMAGE', 'DIFFERENT_ATTRIBUTE', 'NOT_FOUND'] },
+      rule_applied: { type: ['string', 'null'] },
+      value_elsewhere: { type: ['string', 'null'] },
+      collapsed_section: { type: ['string', 'null'] },
+      page_complete: { type: 'boolean' },
+      meets_expectation: { type: 'string', enum: ['YES', 'NO', 'UNCLEAR', 'NO_EXPECTATION'] },
+      expectation_note: { type: ['string', 'null'] },
+      explanation: { type: 'string' },
+    },
+    required: ['claimed_text_visible', 'visible_text', 'text_role', 'rule_applied', 'value_elsewhere', 'collapsed_section', 'page_complete', 'meets_expectation', 'expectation_note', 'explanation'],
+  },
+};
+
+export const CLAIM_SYSTEM = `You verify a retailer product page screenshot for one attribute of the hero (main) product.
+You may be given a CANDIDATE TEXT found by an automated tool. The tool is often wrong: it may quote text that is not on the page,
+that belongs to another product, or that does not count as this attribute. Judge only what you can see.
+- claimed_text_visible: is the candidate (or clearly the same text, allowing for translation or small wording differences) printed on
+  the screenshot? NOT_ASKED when no candidate is given.
+- visible_text: copy the text exactly as printed; null when it is not there.
+- text_role: ATTRIBUTE_VALUE only if the text is this attribute's value for the hero product under the definition and team rules given.
+  EXCLUDED_BY_RULE when a team rule or the definition excludes it: put that rule, shortened, in rule_applied. If the definition or a rule
+  names a dedicated section and the text sits under another heading (for example "From the manufacturer" instead of "Description"), it is
+  excluded. The tool's opinion never overrides a team rule. OTHER_PRODUCT for related or sponsored products, and for any size, pack or
+  colour option that is not the selected one: a value printed inside an unselected option tile belongs to that option. ONLY_IN_IMAGE when it is part of a picture. DIFFERENT_ATTRIBUTE for other information.
+  NOT_FOUND when it is not on the page or no candidate was given.
+- value_elsewhere: if the page shows a valid value of this attribute other than the candidate, copy it; otherwise null.
+- collapsed_section: if a closed accordion, unopened tab or "read more" link would normally hold this attribute (for example a closed
+  "Product details", "Ingredients" or "Label info" heading), copy its heading; otherwise null. An open section is not collapsed.
+- page_complete: false when any part of the main product area is a grey placeholder block, skeleton, spinner or large blank area.
+- You may also get DETECTOR NOTES: the tool's explanation. Use them as a reference for what a valid value looks like: the heading or
+  section it should sit under, the format it needs (for example separate list items, a labelled field, a unit) and what is excluded.
+  Go to that place on the screenshot and check it yourself. The notes' statements about this page may be wrong, and where the notes and
+  the team rules disagree, the team rules win.
+- meets_expectation: YES when the page shows a value in the expected place and format; NO when the text there does not meet it (for
+  example one running paragraph where a list is required) or nothing is there; UNCLEAR when you can't tell; NO_EXPECTATION without notes
+  or when they state none. If the format or place required is not met, the text is not ATTRIBUTE_VALUE: use EXCLUDED_BY_RULE.
+- expectation_note: in one short sentence, what was expected and what the page shows instead or in line with it; null without notes.
+- explanation: one or two plain English sentences naming the text, section or message you relied on.`;
+
+export function claimParts(req: ClaimRequest): PromptPart[] {
+  const parts: PromptPart[] = [{ kind: 'text', text: `Retailer: ${req.retailer}\nAttribute: ${req.attribute} (${req.attributeLabel})\nDefinition: ${req.attributeHint}\n` +
+    `Hero product: ${req.productName ?? '?'} (productNo ${req.productNo ?? '?'})\n${req.candidate ? `CANDIDATE TEXT: ${JSON.stringify(req.candidate.slice(0, 600))}` : 'No candidate text was reported. Check for a value or a closed section.'}` }];
+  if (req.detectorNotes) parts.push({ kind: 'text', text: `DETECTOR NOTES (reference for what is expected; verify on the screenshot):\n${req.detectorNotes.slice(0, 1500)}` });
+  if (req.guidance?.length) parts.push({ kind: 'text', text: `Team rules for this attribute:\n${req.guidance.map((g) => `- ${g}`).join('\n')}` });
+  req.images.forEach((im, i) => {
+    parts.push({ kind: 'text', text: `Screenshot part ${i + 1}/${req.images.length}${i === req.images.length - 1 && req.coverage === 'partial' ? ' (the page continues below)' : ''}` });
+    parts.push({ kind: 'image', mediaType: im.mediaType, data: im.data });
+  });
+  return parts;
+}
 
 const SHOT_SCHEMA = {
   type: 'object',
@@ -159,18 +246,21 @@ export class ClaudeVisionProvider implements VisionProvider {
     this.client = new Anthropic({ baseURL: process.env.ANTHROPIC_BASE_URL || undefined, apiKey: process.env.ANTHROPIC_API_KEY || undefined, maxRetries: 3 });
   }
 
-  async compare(req: VisionRequest): Promise<VisionResult> {
-    const content: Anthropic.ContentBlockParam[] = promptParts(req).map((p) => p.kind === 'text'
+  async compare(req: VisionRequest): Promise<VisionResult> { return this.ask<VisionResult>(SYSTEM, TOOL, promptParts(req)); }
+  async checkClaim(req: ClaimRequest): Promise<ClaimCheck> { return this.ask<ClaimCheck>(CLAIM_SYSTEM, CLAIM_TOOL, claimParts(req)); }
+
+  private async ask<T>(system: string, tool: Anthropic.Tool, parts: PromptPart[]): Promise<T> {
+    const content: Anthropic.ContentBlockParam[] = parts.map((p) => p.kind === 'text'
       ? { type: 'text', text: p.text }
       : { type: 'image', source: { type: 'base64', media_type: p.mediaType as 'image/jpeg', data: p.data.toString('base64') } });
     const msg = await this.client.messages.create({
-      model: this.model, max_tokens: 4000, system: SYSTEM,
-      tools: [TOOL], tool_choice: { type: 'tool', name: TOOL.name },
+      model: this.model, max_tokens: 4000, system,
+      tools: [tool], tool_choice: { type: 'tool', name: tool.name },
       messages: [{ role: 'user', content }],
     });
     const block = msg.content.find((b) => b.type === 'tool_use');
     if (!block || block.type !== 'tool_use') throw new Error('Vision model returned no structured result');
-    return block.input as VisionResult;
+    return block.input as T;
   }
 }
 

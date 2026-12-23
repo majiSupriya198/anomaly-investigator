@@ -142,7 +142,7 @@ export function containment(a: Set<string>, b: Set<string>): number {
 // ---- Units ----
 type Dim = 'mass' | 'volume' | 'count' | 'length';
 const UNITS: [RegExp, Dim, number][] = [
-  [/^(mg|milligrams?|milligramm)$/, 'mass', 0.001], [/^(g|gr|grs?|grams?|gramm|grammes?|gramos?|grammi)$/, 'mass', 1], [/^(kg|kgs|kilo|kilos|kilograms?|kilogramm|kilogrammes?)$/, 'mass', 1000],
+  [/^(mg|milligrams?|milligramm)$/, 'mass', 0.001], [/^(g|gr|grs?|grams?|gramm|grammes?|gramos?|gramas?|grammi)$/, 'mass', 1], [/^(kg|kgs|kilo|kilos|kilograms?|kilogramm|kilogrammes?|kilogramos?|quilogramas?|quilos?|chilogramm[oi])$/, 'mass', 1000],
   [/^(oz|ounces?|onzas?)$/, 'mass', 28.3495], [/^(lb|lbs|pounds?)$/, 'mass', 453.592],
   [/^(ml|milliliters?|millilitres?|milliliter|mililitros?|cl|centilit\w*)$/, 'volume', 1], [/^(dl|decilit\w*)$/, 'volume', 100], [/^(l|lt|ltr|liters?|litres?|liter|litros?|litri)$/, 'volume', 1000],
   [/^(fl ?oz|fluid ?ounces?)$/, 'volume', 29.5735], [/^(gal|gallons?)$/, 'volume', 3785.41],
@@ -161,7 +161,7 @@ const UNIT_RE = '(fl\\.? ?oz|fluid ?ounces?|[a-zA-Zäöüß]+\\.?)';
 export function parseQuantity(raw: string): { measures: { dim: Dim; base: number }[]; bare: boolean } {
   const s = raw.replace(/(\d),(\d)/g, '$1.$2');
   const measures: { dim: Dim; base: number }[] = [];
-  const re = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${UNIT_RE}`, 'g');
+  const re = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${UNIT_RE}`, 'gi');
   for (const m of s.matchAll(re)) {
     const u = unitOf(m[2]!); if (!u) continue;
     const base = Number(m[1]) * u[1];

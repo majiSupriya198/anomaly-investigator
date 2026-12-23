@@ -14,6 +14,21 @@ export async function heroCrop(src: Buffer, cropHeight = 2200, outWidth = 1400):
 }
 
 /**
+ * Share of the page (0..1) that is empty below the last visible content. A page that stopped rendering leaves a long blank
+ * tail; a finished one ends with its footer. Measured on the image, so it doesn't depend on the model noticing.
+ */
+export async function blankTail(src: Buffer): Promise<number> {
+  const { data, info } = await sharp(src).greyscale().resize({ width: 64, height: 400, fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  let last = -1;
+  for (let y = 0; y < info.height; y++) {
+    let min = 255, max = 0;
+    for (let x = 0; x < info.width - 3; x++) { const v = data[(y * info.width + x) * info.channels]!; if (v < min) min = v; if (v > max) max = v; } // the last columns can hold a scrollbar
+    if (max - min > 6) last = y;
+  }
+  return Math.round((1 - (last + 1) / info.height) * 100) / 100;
+}
+
+/**
  * Full-page attributes (description, ingredients, GTIN, rich content…) usually sit below the buy box.
  * Cut the page into consecutive tiles so each stays legible to the model; coverage says whether the tiles reach the bottom.
  */

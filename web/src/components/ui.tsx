@@ -25,6 +25,19 @@ export const sampleNo = (r: { serial_no?: number | null; id: number }) => r.seri
 /** Missing values in tables. */
 export const na = (v: unknown) => (v == null || v === '' ? 'N/A' : String(v));
 
+/** Null vs non-null anomalies (Hub issue types null-issues / non-null-issues). */
+export const typeLabel = (t?: string | null) => (t === 'null-issues' ? 'Null' : t === 'non-null-issues' ? 'Non-null' : na(t));
+export const TypeBadge = ({ value }: { value?: string | null }) => <span title={value ?? undefined} className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${value === 'null-issues' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}`}>{typeLabel(value)}</span>;
+
+const REASON: Record<string, [string, string]> = {
+  SUPPORTED: ['Supported by the evidence', 'bg-emerald-100 text-emerald-800'], NOT_SUPPORTED: ['Not supported by the evidence', 'bg-rose-100 text-rose-800'],
+  NOT_VERIFIED: ['Not verified', 'bg-amber-100 text-amber-900'], NO_REASON: ['No usable reason', 'bg-slate-100 text-slate-600'],
+};
+export const ReasonBadge = ({ value }: { value?: string | null }) => (value ? <span className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${REASON[value]?.[1] ?? 'bg-slate-100'}`}>{REASON[value]?.[0] ?? value}</span> : null);
+
+/** Validation result of one evidence source: "Screenshot Match", "DOM Mismatch"… */
+export const EvidenceBadge = ({ value }: { value?: string | null }) => (value ? <span className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${/ Match$/.test(value) ? 'bg-emerald-100 text-emerald-800' : /Mismatch$/.test(value) ? 'bg-rose-100 text-rose-800' : /Manual|Not Verified/.test(value) ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'}`}>{value}</span> : null);
+
 export const rc = (v?: string | null) => (v ? v.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) : '—');
 export const day = (ts?: string | null) => (ts ? ts.slice(0, 10) : '—');
 

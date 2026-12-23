@@ -5,6 +5,7 @@ import type { SampleContext } from './investigation.js';
 import type { ScreenshotFindings } from './screenshots.js';
 import type { PageEvidence } from '../core/evidence/page.js';
 import { isHashId } from '../integrations/gcs.js';
+import { isNullIssue } from '../core/evidence/aiReason.js';
 import { runAgent } from './envelope.js';
 
 export type Identity = 'MATCH' | 'MISMATCH' | 'UNCERTAIN';
@@ -17,12 +18,24 @@ export interface ProductIdFindings {
 
 const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');
 
+/**
+ * The number read on the page is often another code of the same product: part of a composite product number, a GTIN, or a
+ * pack size misread as a number. SAME = one of this product's codes; NOT_A_CODE = it can't identify a product.
+ */
+export function readNumberIs(read: string, pn: string, gtin: unknown): 'SAME' | 'NOT_A_CODE' | 'OTHER' {
+  const parts = (s: string) => s.toUpperCase().split(/[^A-Z0-9]+/).filter((x) => x.length >= 5 && /\d/.test(x)).map((x) => x.replace(/^0+/, ''));
+  const known = new Set([...parts(pn), ...parts(String(gtin ?? ''))]), got = parts(read.replace(/\b\d+([.,]\d+)?\s*(ml|cl|l|g|kg|oz|lb)\b/gi, ' ')); // "24 x 500ml" is a pack size
+  if (!got.length) return 'NOT_A_CODE';
+  return got.some((x) => known.has(x)) ? 'SAME' : 'OTHER';
+}
+
 export function identify(ctx: SampleContext, shots: ScreenshotFindings | null, page: PageEvidence | null = null): { data: ProductIdFindings; notes: string[] } {
   const notes: string[] = [], basis: string[] = [];
   const d = ctx.docs, pn = ctx.productNo;
   // For extract.productNo anomalies the extracted product number is the value under test, so it can't confirm identity.
   const comparable = ctx.attribute !== 'extract.productNo' && !!d?.productNo && !!d?.extractProductNo && !isHashId(d.productNo);
-  const docsId: Identity = !comparable ? 'UNCERTAIN' : d!.productNo === d!.extractProductNo ? 'MATCH' : 'MISMATCH';
+  const sameCode = isNullIssue(ctx.anomaly.issue_type) && comparable && readNumberIs(d!.extractProductNo!, d!.productNo!, null) === 'SAME'; // "A-123_456" vs "A-123_A-456"
+  const docsId: Identity = !comparable ? 'UNCERTAIN' : d!.productNo === d!.extractProductNo || sameCode ? 'MATCH' : 'MISMATCH';
   if (docsId === 'MISMATCH') notes.push(`docs_json metadata.productNo ${d!.productNo} ≠ extract.productNo ${d!.extractProductNo}`);
   if (docsId === 'MATCH') basis.push('docs_json metadata and extract agree on productNo');
   const urlHas = pn && d?.productUrl ? d.productUrl.includes(pn) : null;
@@ -35,6 +48,8 @@ export function identify(ctx: SampleContext, shots: ScreenshotFindings | null, p
   const read = B?.visible_product_number ?? null;
   if (read && pn) {
     if (digits(read) === digits(pn)) visionId = visionId === 'MISMATCH' ? 'UNCERTAIN' : 'MATCH';
+    else if (isNullIssue(ctx.anomaly.issue_type) && visionId === 'MATCH' && readNumberIs(read, pn, ctx.docs_extract?.gtin) !== 'OTHER')
+      notes.push(`Vision read ${read}, which is ${readNumberIs(read, pn, ctx.docs_extract?.gtin) === 'SAME' ? 'another code of this product' : 'not a product number'}; the product matches by name.`);
     else { notes.push(`Vision read product number ${read}, expected ${pn}.`); visionId = 'MISMATCH'; }
   }
   if (visionId === 'MATCH') basis.push('confirmed on the anomaly-date screenshot');

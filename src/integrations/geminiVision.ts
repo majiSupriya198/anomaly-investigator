@@ -1,7 +1,7 @@
 // Gemini implementation of the vision provider (Google AI Studio / Generative Language API, REST).
 // Same prompt, same blind reading and same output schema as the Claude provider: only the transport differs.
 // The API key travels in the x-goog-api-key header only — never in the URL, logs or error messages.
-import { promptParts, SYSTEM, TOOL, type VisionProvider, type VisionRequest, type VisionResult } from './vision.js';
+import { CLAIM_SYSTEM, CLAIM_TOOL, claimParts, promptParts, SYSTEM, TOOL, type ClaimCheck, type ClaimRequest, type PromptPart, type VisionProvider, type VisionRequest, type VisionResult } from './vision.js';
 
 export const GEMINI_DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const GEMINI_DEFAULT_MODEL = 'gemini-pro-latest';
@@ -79,25 +79,35 @@ export class GeminiVisionProvider implements VisionProvider {
     return (body.models ?? []).filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => m.name.replace(/^models\//, ''));
   }
 
-  buildBody(req: VisionRequest) {
-    const parts = promptParts(req).map((p) => p.kind === 'text' ? { text: p.text } : { inline_data: { mime_type: p.mediaType, data: p.data.toString('base64') } });
+  buildBody(req: VisionRequest) { return this.body(SYSTEM, TOOL.input_schema as JsonSchema, promptParts(req)); }
+
+  private body(system: string, schema: JsonSchema, prompt: PromptPart[]) {
+    const parts = prompt.map((p) => p.kind === 'text' ? { text: p.text } : { inline_data: { mime_type: p.mediaType, data: p.data.toString('base64') } });
     return {
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0, maxOutputTokens: 16_384, responseMimeType: 'application/json', responseSchema: toGeminiSchema(TOOL.input_schema as JsonSchema) },
+      generationConfig: { temperature: 0, maxOutputTokens: 16_384, responseMimeType: 'application/json', responseSchema: toGeminiSchema(schema) },
     };
   }
 
-  async compare(req: VisionRequest): Promise<VisionResult> {
+  async compare(req: VisionRequest): Promise<VisionResult> { return parseGeminiResponse(await this.generate(this.buildBody(req))); }
+
+  async checkClaim(req: ClaimRequest): Promise<ClaimCheck> {
+    const out = geminiJson<ClaimCheck>(await this.generate(this.body(CLAIM_SYSTEM, CLAIM_TOOL.input_schema as JsonSchema, claimParts(req))));
+    if (!out.claimed_text_visible || !out.text_role) throw new Error('Gemini claim check has no usable result');
+    return out;
+  }
+
+  private async generate(payload: unknown): Promise<unknown> {
     const url = `${this.base}/models/${encodeURIComponent(this.model)}:generateContent`;
-    const body = JSON.stringify(this.buildBody(req));
+    const body = JSON.stringify(payload);
     let lastErr = '';
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       if (attempt > 0) await new Promise((r) => setTimeout(r, this.retryDelayMs * 2 ** (attempt - 1)));
       let res: Response;
       try { res = await fetch(url, { method: 'POST', headers: this.headers(), body, signal: AbortSignal.timeout(this.timeoutMs) }); }
       catch (e) { lastErr = `network error: ${this.redact((e as Error).message)}`; continue; }
-      if (res.ok) return parseGeminiResponse(await res.json());
+      if (res.ok) return res.json();
       const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
       lastErr = `HTTP ${res.status}${err.error?.message ? ` — ${this.redact(err.error.message)}` : ''}`;
       if (!RETRY_STATUS.has(res.status)) break;
@@ -108,17 +118,21 @@ export class GeminiVisionProvider implements VisionProvider {
   private redact(s: string) { return this.apiKey ? s.split(this.apiKey).join('[redacted]') : s; }
 }
 
-/** Gemini generateContent response → VisionResult. Throws when the model returned no usable JSON. */
-export function parseGeminiResponse(json: unknown): VisionResult {
+/** The JSON object in a Gemini generateContent response. Throws when the model returned no usable JSON. */
+function geminiJson<T>(json: unknown): T {
   const r = json as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[]; promptFeedback?: { blockReason?: string } };
   if (r.promptFeedback?.blockReason) throw new Error(`Gemini blocked the request: ${r.promptFeedback.blockReason}`);
   const c = r.candidates?.[0];
   if (!c) throw new Error('Gemini returned no candidates');
   const text = (c.content?.parts ?? []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('');
   if (!text) throw new Error(`Gemini returned no text (finishReason ${c.finishReason ?? '?'})`);
-  let out: VisionResult;
-  try { out = JSON.parse(text) as VisionResult; }
+  try { return JSON.parse(text) as T; }
   catch { throw new Error(`Gemini returned invalid JSON (finishReason ${c.finishReason ?? '?'})`); }
+}
+
+/** Gemini generateContent response → VisionResult. */
+export function parseGeminiResponse(json: unknown): VisionResult {
+  const out = geminiJson<VisionResult>(json);
   if (!Array.isArray(out.shots)) throw new Error('Gemini result has no "shots" array');
   if (out.verdict !== 'CONCLUSIVE' && out.verdict !== 'INCONCLUSIVE') throw new Error('Gemini result has no valid verdict');
   delete out.analysed; // a real model looked at the screenshots

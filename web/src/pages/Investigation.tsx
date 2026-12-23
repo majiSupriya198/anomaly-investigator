@@ -3,10 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ComposedChart, Tooltip, XAxis, YAxis } from 'recharts';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { api } from '../api';
-import { ClassBadge, ConfBadge, ErrorBox, Field, Section, StatusPill, classLabel, day, rc } from '../components/ui';
+import { ClassBadge, ConfBadge, ErrorBox, EvidenceBadge, Field, ReasonBadge, Section, StatusPill, TypeBadge, classLabel, day, rc } from '../components/ui';
 
 const ROLE_LABEL: Record<string, string> = { anomaly_date: 'Anomaly date (compared)', A_previous_success: 'Previous successful (context)', B_first_anomaly: 'First anomaly', C_latest: 'Latest (context)' };
-const AGENT_LABEL: Record<string, string> = { anomaly_investigation: 'Anomaly investigation agent', product_identification: 'Product identification agent', historical_data: 'Historical data agent', screenshot_comparison: 'Screenshot comparison agent', root_cause: 'Root cause analysis agent', reinvestigation: 'Second-stage re-investigation', product_identification_stage2: 'Product identification (stage 2)', root_cause_stage2: 'Root cause analysis (stage 2)' };
+const AGENT_LABEL: Record<string, string> = { jsonld_check: 'JSON-LD (page source) agent', anomaly_investigation: 'Anomaly investigation agent', product_identification: 'Product identification agent', historical_data: 'Historical data agent', screenshot_comparison: 'Screenshot comparison agent', reason_check: 'AI reason check agent', dom_check: 'Archived page check', root_cause: 'Root cause analysis agent', reinvestigation: 'Second-stage re-investigation', product_identification_stage2: 'Product identification (stage 2)', root_cause_stage2: 'Root cause analysis (stage 2)' };
 
 
 export default function Investigation({ engineer }: { engineer: string }) {
@@ -73,7 +73,7 @@ export default function Investigation({ engineer }: { engineer: string }) {
           <Field k="Country">{inv.country}</Field>
           <Field k="ProductNo">{inv.product_no}</Field>
           <Field k="Product URL">{inv.product_url ? <a className="text-brand hover:underline" href={inv.product_url} target="_blank" rel="noreferrer">{inv.product_url.replace(/^https?:\/\//, '').slice(0, 60)}</a> : null}</Field>
-          <Field k="Attribute"><span className="font-mono text-xs">{inv.attribute}</span> · {inv.issue_type}</Field>
+          <Field k="Attribute"><span className="font-mono text-xs">{inv.attribute}</span> <TypeBadge value={inv.issue_type} /></Field>
           <Field k="Anomaly date (compared crawl)">{day(inv.detected_at)}{ctx?.anomaly?.first_seen_at && <span className="text-xs text-slate-500"> · anomaly first seen {day(ctx.anomaly.first_seen_at)}</span>}</Field>
           <Field k="Extracted on the anomaly date"><span className="font-mono">{inv.anomaly_date ? (inv.anomaly_date.extracted.value == null ? (inv.anomaly_date.extracted.source === 'unknown' ? 'unknown' : 'NULL') : String(inv.anomaly_date.extracted.value)) : inv.current_value ?? 'NULL'}</span>{inv.anomaly_date && <span className="ml-1 text-xs text-slate-500">({inv.anomaly_date.extracted.source.replace(/_/g, ' ')})</span>}</Field>
           <Field k={ctx?.anomaly?.issue_type === 'null-issues' ? 'Value the detector saw on the page' : 'Value in Hub evidence'}><span className="font-mono">{ctx?.evidence?.attribute_value ?? 'NULL'}</span></Field>
@@ -81,7 +81,7 @@ export default function Investigation({ engineer }: { engineer: string }) {
           <Field k="Upstream detection">{ctx?.evidence?.detected_via ?? '—'}</Field>
           <Field k="docs_json">{ctx?.docs?.docsUrl ? <a className="text-brand hover:underline" href={ctx.docs.docsUrl} target="_blank" rel="noreferrer">open</a> : 'unavailable'}{ctx?.checks?.docs_reextracted_after_crawl && <span className="ml-1 text-xs text-amber-700">(re-extracted later)</span>}</Field>
         </div>
-        {ctx?.evidence?.reasoning && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><span className="font-semibold">Upstream reasoning (input, not ground truth):</span> {String(ctx.evidence.reasoning).slice(0, 600)}</p>}
+        {ctx?.evidence?.reasoning && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><span className="font-semibold">AI-detected reason (input, not ground truth):</span> {String(ctx.evidence.reasoning).slice(0, 600)}</p>}
       </Section>
 
       <Section letter="B" title="Screenshot comparison" right={shots && <span className="text-xs text-slate-500">provider: {shots.provider} · {shots.vision?.verdict?.toLowerCase()}</span>}>
@@ -118,6 +118,8 @@ export default function Investigation({ engineer }: { engineer: string }) {
       <Section letter="F" title="AI decision" right={inv.stage === 2 && <span className="rounded bg-sky/15 px-2 py-0.5 text-xs text-brand">resolved by second-stage investigation</span>}>
         {d ? (<>
           {d.comparison ? <Comparison c={d.comparison} /> : <p className="mb-4 rounded bg-slate-50 px-3 py-2 text-xs text-slate-500">Stored before compare-v3: no same-date comparison record. Re-run to compare the anomaly-date screenshot.</p>}
+          {inv.jsonld && <DomCheck l={inv.jsonld} best={inv.recommended_value} status={inv.dom_status} shot={inv.screenshot_status} />}
+          {inv.reason_check?.assessment && <ReasonCheck r={inv.reason_check} />}
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-3"><ClassBadge value={d.classification} /><span className="text-sm">Root cause: <b>{rc(d.root_cause)}</b></span><span className="text-sm">Confidence: <ConfBadge value={d.confidence} />{d.confidence_score != null && <b className="ml-1">{d.confidence_score}/100</b>}</span><span className="font-mono text-xs text-slate-500">rule {d.rule_id}</span></div>
@@ -157,7 +159,7 @@ function Comparison({ c }: { c: any }) {
     <div className={`mb-5 rounded-lg border p-4 ${tone}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">Same-date comparison · {c.attribute}</h3>
-        <span className="text-sm"><b>{RESULT_LABEL[c.result] ?? c.result}</b> → {classLabel(c.final_classification === 'MANUAL_REVIEW' ? 'NEEDS_MANUAL_REVIEW' : c.final_classification)}</span>
+        <span className="text-sm"><b>{c.result === 'MISSING_IN_EXTRACTION' && c.screenshot_value_state !== 'DISPLAYED' ? 'In the page source, missing in extraction' : RESULT_LABEL[c.result] ?? c.result}</b> → {classLabel(c.final_classification === 'MANUAL_REVIEW' ? 'NEEDS_MANUAL_REVIEW' : c.final_classification)}</span>
       </div>
       <div className="grid gap-3 text-sm md:grid-cols-2">
         <div className="rounded-md bg-white p-3 ring-1 ring-slate-200">
@@ -179,6 +181,25 @@ function Comparison({ c }: { c: any }) {
         <span>Product identity: {c.identity_match?.toLowerCase()}{c.identity_on_screenshot ? ' (on screenshot)' : ''}</span>
       </div>
       <p className="mt-2 text-sm">{c.explanation}</p>
+    </div>
+  );
+}
+
+const CLAIM: Record<string, string> = { VALUE_ON_PAGE: 'The value is on the page and the crawler missed it', NOT_ON_PAGE: 'The page has no value', OUT_OF_STOCK: 'No value because the product is out of stock', RENDERING_ISSUE: 'The page did not render', NO_ANALYSIS: 'None: the detector\'s own analysis failed', UNCLEAR: 'Unclear' };
+/** Null anomalies: what the detector claimed, what the second look found, and whether the screenshot supports the claim. */
+function ReasonCheck({ r }: { r: any }) {
+  const c = r.check;
+  return (
+    <div className="mb-5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-4 text-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-ink">AI-detected reason, checked against the evidence</h3><ReasonBadge value={r.assessment.status} /></div>
+      <p>{r.assessment.explanation}</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        <Field k="Detector's claim">{CLAIM[r.reason.claim] ?? r.reason.claim}{r.reason.claimed_value && <div className="font-mono text-xs">{r.reason.claimed_value.slice(0, 200)}</div>}</Field>
+        <Field k="What was expected">{r.reason.expectation ?? 'Not stated'}{r.reason.expected_in?.length > 0 && <div className="mt-1 text-xs">Headings named: {r.reason.expected_in.map((h: string) => `“${h}”`).join(', ')}</div>}</Field>
+        <Field k="Does the page meet it?">{r.list_markup === 'PARAGRAPH' ? <><b>No.</b> The text is one paragraph with no bullet markers or list items.</> : c?.meets_expectation && c.meets_expectation !== 'NO_EXPECTATION' ? <><b>{rc(c.meets_expectation)}.</b> {c.expectation_note}</> : c ? 'No expectation stated' : r.assessment.status === 'SUPPORTED' ? 'Yes, both readings agree' : 'Not checked'}</Field>
+        <Field k="Second look">{c ? c.explanation : `Not needed: ${r.trigger}`}</Field>
+        <Field k="Page source">{r.claimed_in_source == null ? 'Not checked' : r.claimed_in_source ? 'Contains the claimed text' : 'Does not contain the claimed text'}{c?.collapsed_section && <div className="text-xs">Closed section: “{c.collapsed_section}”</div>}{r.structured_value && <div className="text-xs">Structured data: “{r.structured_value.slice(0, 120)}”</div>}</Field>
+      </div>
     </div>
   );
 }
@@ -382,6 +403,22 @@ function PriceHistory({ h }: { h: any }) {
   );
 }
 
+/** Product structured data (JSON-LD) in the archived page of the same crawl. It never says the value was displayed. */
+function DomCheck({ l, best, status, shot }: { l: any; best?: { value: string; source: string } | null; status?: string | null; shot?: string | null }) {
+  return (
+    <div className="mb-5 rounded-lg border border-sky/40 bg-sky/5 p-4 text-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-ink">Page source (JSON-LD) next to the screenshot</h3><span className="flex gap-1.5"><EvidenceBadge value={shot} /><EvidenceBadge value={status} /></span></div>
+      <p>{l.note}</p>
+      {(l.value || l.products > 0) && <div className="mt-3 grid gap-3 md:grid-cols-3">
+        <Field k="JSON-LD value">{l.value ? <span className="font-mono text-xs">{l.value.slice(0, 300)}</span> : 'None'}</Field>
+        <Field k="Property path">{l.path ? <span className="break-all font-mono text-xs">{l.path}</span> : '—'}</Field>
+        <Field k="Same product?"><b>{rc(l.identity.result)}</b>{l.identity.basis && <div className="text-xs">{l.identity.basis}</div>}</Field>
+      </div>}
+      {best && <p className="mt-2">Value to extract: <b className="font-mono">{best.value}</b> <span className="text-xs text-slate-500">({best.source}: the more specific value is used, JSON-LD when both say the same)</span></p>}
+      <p className="mt-2 text-xs text-slate-500">{l.scripts} JSON-LD script(s), {l.products} product(s){l.malformed > 0 && `, ${l.malformed} unreadable`}{l.availability && ` · availability in the JSON-LD: ${l.availability}`}. Structured data shows what the page contained, not what was displayed.</p>
+    </div>
+  );
+}
 function AgentCard({ r }: { r: any }) {
   const summary = (() => {
     const o = r.output;
@@ -392,6 +429,8 @@ function AgentCard({ r }: { r: any }) {
       case 'historical_data': if (o.attr) return o.attr.stats ? `${o.attr.attribute}: ${o.attr.stats.real_crawls} crawls · ${o.attr.stats.success_pct}% with value · ${o.attr.stats.value_changes} changes` : `${o.attr.attribute}: no history (${o.attr.unavailable_reason ?? 'no rows'})`;
         return o.stats ? `${o.stats.real_crawls} crawls · ${o.stats.success_pct}% with value · baseline ${o.stats.stable_baseline_value ?? '—'} (${o.stats.baseline_reliability.toLowerCase()})` : 'no history';
       case 'screenshot_comparison': return `${o.provider} · ${o.vision?.verdict} · ${o.shots.filter((s: any) => s.crop_file).length}/3 screenshots`;
+      case 'reason_check': return `reason: ${rc(o.reason?.claim)} · ${o.check ? `second look: ${rc(o.check.text_role)}` : 'no second look'}`;
+      case 'jsonld_check': return `${rc(o.status)}${o.value ? ` · ${o.value.slice(0, 80)}` : ''}`;
       case 'root_cause': return `${classLabel(o.classification)} · ${rc(o.root_cause)} · ${o.rule_id}`;
     }
     return null;

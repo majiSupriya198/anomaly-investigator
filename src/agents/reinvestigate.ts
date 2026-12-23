@@ -9,10 +9,11 @@ import type { VisionProvider, VisionResult } from '../integrations/vision.js';
 import type { SampleContext } from './investigation.js';
 import type { HistoryFindings } from './history.js';
 import type { ScreenshotFindings } from './screenshots.js';
-import { heroCrop } from '../integrations/image.js';
+import { heroCrop, pageTiles } from '../integrations/image.js';
 import { runAgent } from './envelope.js';
 import type { AnomalyDateEvidence } from './rootCause.js';
 import { attributeSpec } from '../core/compare/values.js';
+import { isNullIssue } from '../core/evidence/aiReason.js';
 
 export interface ReinvestigationFindings {
   stage1: { classification: string; root_cause: string; rule_id: string; reason: string; open_questions: OpenQuestion[]; missing_evidence: string[] };
@@ -59,11 +60,14 @@ export function reinvestigationAgent(vision: VisionProvider, ctx: SampleContext,
     if (qs.includes('ATTRIBUTE_VISIBILITY_UNKNOWN') && vision.name !== 'mock' && ad.screenshot.url) {
       const img = await fetchImage(ad.screenshot.url);
       if (img.data) {
-        const c = await heroCrop(img.data, cfg.heroCropPx);
         const spec = attributeSpec(ctx.attribute);
+        // Full-page attributes sit below the buy box: re-read the whole page, not the hero crop. Null anomalies only for now,
+        // so stored non-null decisions stay reproducible.
+        const whole = isNullIssue(ctx.anomaly.issue_type) && spec?.region === 'full' ? await pageTiles(img.data) : null;
+        const c = await heroCrop(img.data, cfg.heroCropPx);
         recheck = await vision.compare({ retailer: ctx.anomaly.retailer, attribute: ctx.attribute, attributeLabel: spec?.label, attributeHint: spec?.visionHint, productNo: ctx.productNo ?? undefined, productName: ctx.docs?.name,
-          focus: `Earlier analysis could not read the ${spec?.label ?? ctx.attribute} of the hero product. Look only at the main product area: is it displayed (read it exactly), genuinely absent (quote what shows that), or unreadable? Is the product marked out of stock? ${stage1.missing_evidence.join('; ')}`,
-          shots: [{ role: 'anomaly_date', url: ad.screenshot.url, crawledAt: ad.screenshot.ts ?? undefined, image: { data: c.data, mediaType: c.mediaType } }] });
+          focus: `Earlier analysis could not read the ${spec?.label ?? ctx.attribute} of the hero product. ${whole ? 'Look through the whole page' : 'Look only at the main product area'}: is it displayed (read it exactly), genuinely absent (quote what shows that), or unreadable? Is the product marked out of stock? ${stage1.missing_evidence.join('; ')}`,
+          shots: [{ role: 'anomaly_date', url: ad.screenshot.url, crawledAt: ad.screenshot.ts ?? undefined, image: { data: c.data, mediaType: c.mediaType }, ...(whole ? { images: whole.tiles.map((d) => ({ data: d, mediaType: 'image/jpeg' })), coverage: whole.coverage } : {}) }] });
         steps.push({ question: 'ATTRIBUTE_VISIBILITY_UNKNOWN', action: 'targeted vision re-check of the anomaly-date screenshot', result: `${recheck.verdict}: ${recheck.screenshot_comparison_summary}` });
       }
     }

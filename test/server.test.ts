@@ -66,7 +66,7 @@ describe('queue', () => {
     expect(inv.body.classification).toBe('NEEDS_MANUAL_REVIEW'); // no vision, archive unavailable → no page evidence
     expect(inv.body.confidence).toBe('LOW');
     const ar = await request(app).get(`/api/investigations/${r.body.id}/agent-results`);
-    expect(ar.body.results.map((x: any) => x.agent)).toEqual(['anomaly_investigation', 'historical_data', 'screenshot_comparison', 'product_identification', 'root_cause', 'reinvestigation', 'product_identification_stage2', 'root_cause_stage2']);
+    expect(ar.body.results.map((x: any) => x.agent)).toEqual(['anomaly_investigation', 'historical_data', 'screenshot_comparison', 'product_identification', 'jsonld_check', 'root_cause', 'reinvestigation', 'product_identification_stage2', 'root_cause_stage2']);
     expect(inv.body.stage).toBe(2);
     expect(inv.body.reinvestigation.steps.length).toBeGreaterThan(0);
     const h = await request(app).get(`/api/investigations/${r.body.id}/history`);
@@ -198,7 +198,7 @@ describe('reruns and failures', () => {
     await drain(worker);
     const ar = await request(app).get(`/api/investigations/${id}/agent-results`);
     expect(ar.body.run).toBe(2);
-    expect(ar.body.results).toHaveLength(8); // stage 1 + second stage
+    expect(ar.body.results).toHaveLength(9); // stage 1 + second stage
   });
 
   it('fails fast on auth errors instead of retrying', async () => {

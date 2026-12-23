@@ -1,4 +1,5 @@
 // REST API. Read-only toward Anomaly Hub, Databricks and GCS: the only writes are to the local SQLite store.
+import { recommendedValue } from '../core/evidence/validation.js';
 import { approveAction, rejectAction, actionMode, type HubActionMode } from './hubActions.js';
 import { clearData, ClearBlockedError } from './clear.js';
 import type { HubWriter } from '../integrations/hubWriter.js';
@@ -307,7 +308,8 @@ export function createApp(deps: AppDeps) {
     const f = filters(req.query as Record<string, unknown>);
     const limit = Math.min(Number(req.query.limit ?? 100), 500), offset = Number(req.query.offset ?? 0);
     const rows = db.prepare(`SELECT id, ${SERIAL_COLS}, sample_key, anomaly_id, occurrence_id, evidence_index, status, attempts, last_error, retailer, country, attribute, issue_type, product_no, product_name, detected_at, current_value,
-      classification, root_cause, confidence, rule_id, hub_review_status, vision_provider, updated_at,
+      classification, root_cause, confidence, confidence_score, rule_id, hub_review_status, vision_provider, updated_at, ai_reason_status, screenshot_evidence, screenshot_status, dom_status, dom_value, dom_path,
+      COALESCE(ai_reason, json_extract(outcome_json, '$.context.evidence.reasoning')) AS ai_reason, COALESCE(explanation, json_extract(outcome_json, '$.decision.reason')) AS explanation,
       (SELECT engineer_classification FROM feedback f WHERE f.investigation_id = investigations.id ORDER BY f.id DESC LIMIT 1) AS engineer_classification
       FROM investigations ${f.sql} ORDER BY (upload_id IS NULL), upload_id DESC, serial_no, id DESC LIMIT ? OFFSET ?`).all(...f.args, limit, offset);
     const total = (db.prepare(`SELECT COUNT(*) n FROM investigations ${f.sql}`).get(...f.args) as any).n;
@@ -324,7 +326,7 @@ export function createApp(deps: AppDeps) {
     const re = o?.reinvestigation ?? null;
     const serial = db.prepare('SELECT upload_id, serial_no FROM upload_items WHERE investigation_id = ? ORDER BY upload_id DESC LIMIT 1').get(row.id) as { upload_id: number; serial_no: number | null } | undefined;
     res.json({ ...rest, serial_no: serial?.serial_no ?? null, upload_id: serial?.upload_id ?? null, skipped: o?.skipped ? { reason: o.skipped.reason, channel: o.skipped.channel } : null, prefetch_hold: rest.status === 'QUEUED' ? prefetchHoldOf(row.id) : null, context: o?.context ?? null, product: o?.product ?? null, decision: o?.decision ?? null, anomaly_date: o?.anomaly_date ?? null, stage: o?.stage ?? 1,
-      reinvestigation: re ? { ...re, page_B: re.page_B, page_C: re.page_C } : null,
+      jsonld: o?.jsonld ?? null, recommended_value: recommendedValue(o), reason_check: o?.reason_check ?? null, reinvestigation: re ? { ...re, page_B: re.page_B, page_C: re.page_C } : null,
       hub_action: action, hub_action_mode: mode(), latest_feedback: latestFeedback(row.id) ?? null });
   }));
   // The structured comparison record: extracted value vs screenshot value for the same (anomaly-date) crawl.
@@ -342,7 +344,7 @@ export function createApp(deps: AppDeps) {
     const row = getInv(String(req.params.id));
     const s = parse(row.outcome_json)?.screenshots;
     if (!s) return res.json(null);
-    res.json({ ...s, shots: s.shots.map((x: any) => ({ ...x, crop_file: undefined, crop_url: x.crop_file ? `/api/investigations/${row.id}/screenshots/${x.role}/crop` : null, finding: s.vision.shots.find((v: any) => v.role === x.role) ?? null })) });
+    res.json({ ...s, shots: s.shots.map((x: any) => ({ ...x, crop_file: undefined, crop_files: undefined, crop_url: x.crop_file ? `/api/investigations/${row.id}/screenshots/${x.role}/crop` : null, finding: s.vision.shots.find((v: any) => v.role === x.role) ?? null })) });
   }));
   r.get('/:id/screenshots/:role/crop', wrap((req, res) => {
     const s = parse(getInv(String(req.params.id)).outcome_json)?.screenshots;

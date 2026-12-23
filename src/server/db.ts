@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS hub_action_events (
 `);
   // Additive migrations for databases created by earlier versions.
   const cols = new Set((db.prepare('PRAGMA table_info(investigations)').all() as { name: string }[]).map((c) => c.name));
-  for (const [c, t] of [['confidence_score', 'INTEGER'], ['eligibility', 'TEXT'], ['stage', 'INTEGER']] as const) if (!cols.has(c)) db.exec(`ALTER TABLE investigations ADD COLUMN ${c} ${t}`);
+  for (const [c, t] of [['confidence_score', 'INTEGER'], ['eligibility', 'TEXT'], ['stage', 'INTEGER'], ['ai_reason', 'TEXT'], ['ai_reason_status', 'TEXT'], ['explanation', 'TEXT'], ['screenshot_evidence', 'TEXT'], ['screenshot_status', 'TEXT'], ['dom_status', 'TEXT'], ['dom_value', 'TEXT'], ['dom_path', 'TEXT']] as const) if (!cols.has(c)) db.exec(`ALTER TABLE investigations ADD COLUMN ${c} ${t}`);
   const fcols = new Set((db.prepare('PRAGMA table_info(feedback)').all() as { name: string }[]).map((c) => c.name));
   for (const [c, t] of [['ai_confidence_score', 'INTEGER'], ['hub_action_status', 'TEXT'], ['evidence_path', 'TEXT']] as const) if (!fcols.has(c)) db.exec(`ALTER TABLE feedback ADD COLUMN ${c} ${t}`);
   // Serial number of a sample within its upload (1..N in file order). Every upload, including the first after a clear, starts at 1.

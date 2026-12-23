@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, getEngineer, qs } from '../api';
-import { ClassBadge, ConfBadge, ErrorBox, Kpi, StatusPill, day, rc, sampleNo } from '../components/ui';
+import { ClassBadge, ConfBadge, ErrorBox, Kpi, StatusPill, TypeBadge, day, rc, sampleNo, typeLabel } from '../components/ui';
 
 type Summary = any;
-const EMPTY = { retailer: '', country: '', attribute: '', classification: '', root_cause: '', confidence: '', detected_from: '', detected_to: '', upload_id: '' };
+const EMPTY = { retailer: '', country: '', attribute: '', issue_type: '', classification: '', root_cause: '', confidence: '', detected_from: '', detected_to: '', upload_id: '' };
 
 export default function Dashboard() {
   const [f, setF] = useState(EMPTY);
@@ -28,7 +28,7 @@ export default function Dashboard() {
   const v = summary?.validation;
   const sel = (k: keyof typeof EMPTY, opts: string[], label: string) => (
     <select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={label}>
-      <option value="">{label}: all</option>{opts.map((o) => <option key={o} value={o}>{rc(o)}</option>)}
+      <option value="">{label}: all</option>{opts.map((o) => <option key={o} value={o}>{k === 'issue_type' ? typeLabel(o) : rc(o)}</option>)}
     </select>
   );
 
@@ -100,6 +100,7 @@ export default function Dashboard() {
           {sel('retailer', summary?.filter_options?.retailers ?? [], 'Retailer')}
           {sel('country', summary?.filter_options?.countries ?? [], 'Country')}
           {sel('attribute', summary?.filter_options?.attributes ?? [], 'Attribute')}
+          {sel('issue_type', ['null-issues', 'non-null-issues'], 'Issue type')}
           {sel('classification', meta?.classifications ?? [], 'Classification')}
           {sel('root_cause', meta?.root_causes ?? [], 'Root cause')}
           {sel('confidence', ['HIGH', 'MEDIUM', 'LOW'], 'Confidence')}
@@ -111,7 +112,7 @@ export default function Dashboard() {
         </div>
         <div className="overflow-x-auto">
           <table className="data">
-            <thead><tr><th title="Serial number within the upload, in file order">ID</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
+            <thead><tr><th title="Serial number within the upload, in file order">ID</th><th>Product</th><th>Retailer</th><th>Attribute</th><th>Type</th><th>Detected</th><th>Value</th><th>Status</th><th>AI classification</th><th>Root cause</th><th>Conf.</th><th>Engineer</th></tr></thead>
             <tbody>
               {list.items.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50">
@@ -120,14 +121,14 @@ export default function Dashboard() {
                     {!f.upload_id && r.upload_id && <div className="text-[11px] text-slate-400">upload #{r.upload_id}</div>}
                   </td>
                   <td className="max-w-xs"><div className="truncate font-medium">{r.product_name ?? '—'}</div><div className="text-xs text-slate-500">{r.product_no ?? r.sample_key}</div></td>
-                  <td>{r.retailer ?? '—'}</td><td className="font-mono text-xs">{r.attribute ?? '—'}</td><td>{day(r.detected_at)}</td>
+                  <td>{r.retailer ?? '—'}</td><td className="font-mono text-xs">{r.attribute ?? '—'}</td><td><TypeBadge value={r.issue_type} /></td><td>{day(r.detected_at)}</td>
                   <td className="font-mono text-xs">{r.current_value ?? 'NULL'}</td>
                   <td><StatusPill value={r.status} />{r.last_error && <div className="mt-1 max-w-[16rem] truncate text-[11px] text-rose-700" title={r.last_error}>{r.last_error}</div>}</td>
                   <td><ClassBadge value={r.classification} /></td><td className="text-xs">{rc(r.root_cause)}</td><td><ConfBadge value={r.confidence} /></td>
                   <td><ClassBadge value={r.engineer_classification} /></td>
                 </tr>
               ))}
-              {!list.items.length && <tr><td colSpan={11} className="py-8 text-center text-slate-500">No investigations match. Start one above.</td></tr>}
+              {!list.items.length && <tr><td colSpan={12} className="py-8 text-center text-slate-500">No investigations match. Start one above.</td></tr>}
             </tbody>
           </table>
         </div>

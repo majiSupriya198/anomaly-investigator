@@ -5,6 +5,8 @@ import { sampleKeyString } from '../core/types.js';
 import { investigate, PIPELINE_VERSION, type PipelineDeps, type InvestigationOutcome } from '../agents/pipeline.js';
 import { j, now, type Db } from './db.js';
 import { prepareAction } from './hubActions.js';
+import { screenshotEvidence } from '../core/evidence/aiReason.js';
+import { domStatus, fullExplanation, screenshotStatus } from '../core/evidence/validation.js';
 import { NOT_WEB_RETAILER } from '../core/config/retailers.js';
 
 export const MAX_ATTEMPTS = 3;
@@ -59,7 +61,7 @@ function persist(db: Db, id: number, attempt: number, o: InvestigationOutcome) {
   const c = o.context, d = o.decision;
   const label = c?.engineer_sample_label;
   db.prepare(`UPDATE investigations SET retailer=?, country=?, attribute=?, issue_type=?, product_no=?, product_name=?, product_url=?, detected_at=?, current_value=?,
-    classification=?, root_cause=?, confidence=?, rule_id=?, confidence_score=?, eligibility=?, stage=?, hub_review_status=?, hub_sample_label=?, vision_provider=?, outcome_json=?, updated_at=? WHERE id=?`).run(
+    classification=?, root_cause=?, confidence=?, rule_id=?, confidence_score=?, eligibility=?, stage=?, hub_review_status=?, hub_sample_label=?, vision_provider=?, ai_reason=?, ai_reason_status=?, explanation=?, screenshot_evidence=?, screenshot_status=?, dom_status=?, dom_value=?, dom_path=?, outcome_json=?, updated_at=? WHERE id=?`).run(
     c?.anomaly.retailer ?? null, c?.docs?.country ?? null, c?.attribute ?? null, c?.anomaly.issue_type ?? null,
     c?.productNo ?? c?.docs?.productNo ?? null, c?.docs?.name ?? null, c?.docs?.productUrl ?? null,
     o.anomaly_date?.ts ?? c?.anchor ?? null,
@@ -67,7 +69,7 @@ function persist(db: Db, id: number, attempt: number, o: InvestigationOutcome) {
     (o.anomaly_date && o.anomaly_date.extracted.value != null ? String(o.anomaly_date.extracted.value) : null)?.slice(0, 120) ?? null,
     d?.classification ?? null, d?.root_cause ?? null, d?.confidence ?? null, d?.rule_id ?? null, d?.confidence_score ?? null, d?.eligibility ?? null, d ? o.stage : null,
     c?.anomaly.review_status ?? null, label == null ? null : typeof label === 'string' ? label : JSON.stringify(label),
-    o.screenshots?.provider ?? null, j({ ...o, runs: undefined }), now(), id);
+    o.screenshots?.provider ?? null, typeof c?.evidence.reasoning === 'string' ? c.evidence.reasoning : null, o.reason_check?.assessment?.status ?? null, fullExplanation(o) || null, screenshotEvidence(o) || null, screenshotStatus(o) || null, domStatus(o) || null, o.jsonld?.value ?? null, o.jsonld?.path ?? null, j({ ...o, runs: undefined }), now(), id);
 }
 
 export class Worker {
@@ -100,7 +102,7 @@ export class Worker {
   async runOne(id: number, key: SampleKey, attempt: number, run = attempt) {
     const t0 = Date.now();
     let o: InvestigationOutcome;
-    try { o = await investigate(this.deps, key); } catch (e) { o = { status: 'FAILED', context: null, history: null, screenshots: null, product: null, decision: null, anomaly_date: null, dom: null, stage: 1, reinvestigation: null, runs: [], error: (e as Error).message }; }
+    try { o = await investigate(this.deps, key); } catch (e) { o = { status: 'FAILED', context: null, history: null, screenshots: null, product: null, decision: null, anomaly_date: null, dom: null, jsonld: null, reason_check: null, stage: 1, reinvestigation: null, runs: [], error: (e as Error).message }; }
     persist(this.db, id, run, o);
     // Any failed agent (Hub/Databricks/GCS/vision transient errors) → retry; a decision is never made on a failed agent.
     const failed = o.runs.filter((r) => r.status === 'FAILED');

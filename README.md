@@ -73,6 +73,61 @@ Team false-positive rules (`config/fp-feedback-rules.json`, exported from the fe
   - item counts and bare numbers aren't a net quantity;
   - groupId applies only to products with variants.
 
+## Null anomalies
+
+Null and non-null anomalies run through the same pipeline. For `null-issues` samples one extra agent, `reason_check` (`src/agents/reasonCheck.ts`), tests the detector's explanation (`reasoning`, `presence` and `attribute_value` in the Hub evidence):
+
+1. `parseAiReason` turns the explanation into a claim: value on page, not on page, out of stock, rendering issue, or no analysis (the detector's own checks failed).
+2. The explanation is also read as the detection expectation: the headings the value should sit under and the format or rules a valid value must meet (`parseExpectation`). The second look gets the full explanation as a reference, checks that place on the page and reports `meets_expectation`. Team rules win when they disagree with it. The first vision reading stays blind; it never sees any of this.
+3. A second, targeted look runs only when it can change the result: the detector and the first reading disagree, or a missing value could sit in a closed section. It says whether the claimed text is on the screenshot and whether it counts as the attribute under the team rules.
+4. `decide.ts` applies the `NL*` rules, capped at 79. No null decision is eligible for automatic submission until the team has validated them. The reason is then marked supported, not supported, not verified, or no usable reason. It never decides the classification.
+
+| Evidence | Classification | Rule |
+| --- | --- | --- |
+| Screenshot shows the value | TRUE | `S8_displayed_not_extracted` |
+| First reading couldn't tell and the second look confirms the detector's text, or the second look and the structured data both confirm it | TRUE | `NL3_claim_confirmed` |
+| Detector's text is in the page source and its section is closed | TRUE | `NL4_value_in_closed_section` |
+| Absence explained on the page (out of stock, "No reviews yet") | FALSE | `S7_absent_confirmed` |
+| Fully loaded page, and two readings find no value and no closed section (any attribute, price included) | FALSE | `NL10_absent_on_page` |
+| Text is shown but doesn't count (team rule, other product, image) | FALSE | `NL2_text_not_attribute` |
+| Bullet points without a bullet marker or list items (one plain paragraph), even when the detector calls it a list | FALSE | `NL13_no_bullet_markers` |
+| Yes/no attribute reads "no" | FALSE | `NL1_flag_not_shown` |
+| Zero reviews | FALSE | `NL11_no_reviews_yet` |
+| Text only in the page source, readings disagree, closed section, structured data that could not be verified, page unfinished (including a screenshot that is 35% or more blank at the bottom) or not fully seen | manual | `NL5` to `NL9` |
+| The detector saw the same text and rejected it (what the attribute means) | manual | `NL12_meaning_disputed` |
+
+Team policy: if a fully loaded page doesn't have the attribute, the anomaly is false. Manual review is only for pages that didn't load and cases with real doubt.
+
+Non-null samples never reach these rules. Two fixes are also limited to null samples so stored non-null results stay reproducible: the second stage re-reads the whole page for full-page attributes, and a GTIN or part of a composite product number read on the page no longer counts as an identity mismatch.
+
+## JSON-LD (page source) check
+
+Every sample, null and non-null, is also checked against the product JSON-LD (`script[type="application/ld+json"]`) in the HTML the crawler archived for the same crawl. Nothing is fetched from the retailer again. The JSON-LD adds to the screenshot; it never says a value was displayed.
+
+- `src/core/evidence/jsonld.ts`: parses the scripts (several scripts, arrays, `@graph`, `@id` references, `hasVariant`, light repair of malformed JSON), finds the page's own product, and reads the attribute through `JSONLD_MAP`. Paths are tried on every product, so a new retailer needs no code. To support another property, add a line to the map.
+- `src/core/rules/jsonld.ts`: the `J*` rules. They run after the screenshot rules. Without usable JSON-LD the screenshot decision is returned unchanged.
+- `src/core/evidence/validation.ts`: the per-source validation status and the combined explanation.
+
+A JSON-LD value only counts when the product matches (product number, URL or GTIN, or it is the only product and the name matches), the pack size doesn't contradict the known name, and the value means the attribute: `size: "18 ct"` is not a net quantity, a `weight` alone may be the shipping weight, "Buy X online at…" is not a description, a price of 0 is not a price. JSON-LD that contradicts itself is used only when the screenshot shows one of its values.
+
+| Extracted | Screenshot | JSON-LD | Result | Rule |
+| --- | --- | --- | --- | --- |
+| null | not visible | value | TRUE | `J1_dom_only` |
+| null | value | same value | TRUE | `S8`, or `J2_dom_and_screenshot` when the screenshot rules alone were unsure |
+| wrong value | not visible | another value | TRUE | `J3_dom_value_differs` |
+| value | not visible | same value | FALSE (only if it was manual before) | `J5_dom_match` |
+| null | not visible | no value | FALSE when the screenshot rules prove the absence | `NL10`, `S7` |
+| null | value | no value | TRUE | `S8` |
+| any | value | a different value | manual, after one more look at the screenshot | `J4_dom_screenshot_conflict` |
+| any (net quantity) | value | a different value | the JSON-LD is preferred: TRUE for null, FALSE when the crawler stored the JSON-LD value | `J6_dom_preferred` |
+| null (price) | out of stock, price hidden | price | TRUE: `outOfStock` should be true and the price extracted too | `J1_dom_only` |
+
+Net quantity to extract: the more specific of the JSON-LD and the page ("6 pk / 12 fl oz" over "12 fl oz"); the JSON-LD when they say equally much or differ. A size that only appears in the JSON-LD product name counts. The report has it as `Recommended Value` and `Recommended Value Source`.
+
+The JSON-LD doesn't override these: a page that didn't load, shows an error or another product (manual); an extracted value that matches the screenshot (false); long texts that are only worded differently. Availability, seller, variants and video are reported but don't decide: `outOfStock` follows the page, because JSON-LD often still says InStock. `J*` decisions are capped at 79 and need engineer approval.
+
+`npm run dom:check -- --upload 4 > dom-check.csv` lists what these rules would change for samples that were already investigated. It uses the stored screenshot readings, makes no vision calls and writes nothing to the database.
+
 ## Decision engine (compare-v3)
 The classification compares two values of the **same crawl**: the value the crawler extracted on the anomaly date, and the value visible on the screenshot captured for that crawl. Same product, same attribute, same date.
 
